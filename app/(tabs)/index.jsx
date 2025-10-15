@@ -1,5 +1,6 @@
+import { Link } from 'expo-router';
 import React from 'react';
-import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 export default function HomeScreen() {
     return (
@@ -11,7 +12,18 @@ export default function HomeScreen() {
             </Text>
             <TouchableOpacity style={styles.button}>
                 <Text style={styles.buttonText}>Login</Text>
+                
             </TouchableOpacity>
+
+            <TouchableOpacity style={styles.button}>
+                <Link 
+                href= "/(auth)/landing"
+                style={styles.buttonText}>
+                Landing Page
+                </Link>      
+            </TouchableOpacity>
+
+            
         </View>
     );
 }

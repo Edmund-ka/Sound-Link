@@ -6,7 +6,7 @@ import {
     Heading,
     Subheading,
     Text,
-} from '../components/ui/Text';
+} from '../components/ui/Text.jsx';
 
 /**
  * Font Examples Component

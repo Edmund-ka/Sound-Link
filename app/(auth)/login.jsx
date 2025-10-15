@@ -1,12 +1,7 @@
-import { router } from 'expo-router';
-import React, { useState } from 'react';
+import React from 'react';
 import {
-    Alert,
     StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+    View
 } from 'react-native';
 
 export default function LoginScreen() {

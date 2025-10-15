@@ -1,17 +1,9 @@
 import React from 'react';
 import {
     Text as RNText,
-    TextProps as RNTextProps,
     StyleSheet,
 } from 'react-native';
-import { Fonts, FontSizes, FontWeights } from './fonts';
-
-export interface TextProps extends RNTextProps {
-    variant?: 'heading' | 'body';
-    size?: keyof typeof FontSizes;
-    weight?: keyof typeof FontWeights;
-    italic?: boolean;
-}
+import { Fonts, FontSizes, FontWeights } from './fonts.js';
 
 export function Text({
     variant = 'body',
@@ -20,7 +12,7 @@ export function Text({
     italic = false,
     style,
     ...props
-}: TextProps) {
+}) {
     const fontFamily =
         variant === 'heading'
             ? italic
@@ -51,7 +43,7 @@ const styles = StyleSheet.create({
 export function Heading({
     size = '3xl',
     ...props
-}: Omit<TextProps, 'variant'>) {
+}) {
     return (
         <Text
             variant="heading"
@@ -65,7 +57,7 @@ export function Heading({
 export function Subheading({
     size = 'xl',
     ...props
-}: Omit<TextProps, 'variant'>) {
+}) {
     return (
         <Text
             variant="heading"
@@ -79,7 +71,7 @@ export function Subheading({
 export function BodyText({
     size = 'base',
     ...props
-}: Omit<TextProps, 'variant'>) {
+}) {
     return (
         <Text
             variant="body"
@@ -89,7 +81,7 @@ export function BodyText({
     );
 }
 
-export function Caption({ size = 'sm', ...props }: Omit<TextProps, 'variant'>) {
+export function Caption({ size = 'sm', ...props }) {
     return (
         <Text
             variant="body"

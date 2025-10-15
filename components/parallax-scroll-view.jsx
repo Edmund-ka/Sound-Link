@@ -1,4 +1,3 @@
-import type { PropsWithChildren, ReactElement } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
     interpolate,
@@ -7,23 +6,18 @@ import Animated, {
     useScrollOffset,
 } from 'react-native-reanimated';
 
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useColorScheme } from '../hooks/use-color-scheme.jsx';
 
 const HEADER_HEIGHT = 250;
-
-type Props = PropsWithChildren<{
-    headerImage: ReactElement;
-    headerBackgroundColor: { dark: string; light: string };
-}>;
 
 export default function ParallaxScrollView({
     children,
     headerImage,
     headerBackgroundColor,
-}: Props) {
+}) {
     const backgroundColor = '#fff'; // Default background color
     const colorScheme = useColorScheme() ?? 'light';
-    const scrollRef = useAnimatedRef<Animated.ScrollView>();
+    const scrollRef = useAnimatedRef();
     const scrollOffset = useScrollOffset(scrollRef);
     const headerAnimatedStyle = useAnimatedStyle(() => {
         return {

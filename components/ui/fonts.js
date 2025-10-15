@@ -20,7 +20,7 @@ export const Fonts = {
     regular: 'Inter-VariableFont',
     italic: 'Inter-Italic-Variable',
   },
-} as const;
+};
 
 // Font sizes
 export const FontSizes = {
@@ -34,7 +34,7 @@ export const FontSizes = {
   '4xl': 36,
   '5xl': 48,
   '6xl': 60,
-} as const;
+};
 
 // Font weights (for variable fonts)
 export const FontWeights = {
@@ -44,4 +44,4 @@ export const FontWeights = {
   semibold: '600',
   bold: '700',
   extrabold: '800',
-} as const;
+};

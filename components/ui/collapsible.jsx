@@ -1,13 +1,13 @@
-import { PropsWithChildren, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useColorScheme } from '../../hooks/use-color-scheme.jsx';
+import { IconSymbol } from './icon-symbol.jsx';
 
 export function Collapsible({
     children,
     title,
-}: PropsWithChildren & { title: string }) {
+}) {
     const [isOpen, setIsOpen] = useState(false);
     const theme = useColorScheme() ?? 'light';
 
