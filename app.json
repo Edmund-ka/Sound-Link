@@ -25,6 +25,12 @@
       "output": "static",
       "favicon": "./assets/images/favicon.png"
     },
+    "fonts": [
+      "./assets/fonts/InstrumentSerif-Regular.ttf",
+      "./assets/fonts/InstrumentSerif-Italic.ttf",
+      "./assets/fonts/Inter-VariableFont.ttf",
+      "./assets/fonts/Inter-Italic-Variable.ttf"
+    ],
     "plugins": [
       "expo-router",
       [

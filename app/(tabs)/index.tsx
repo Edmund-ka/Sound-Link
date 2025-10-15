@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
 
 export default function HomeScreen() {
     return (
@@ -9,6 +9,9 @@ export default function HomeScreen() {
             <Text style={styles.description}>
                 Your main music feed will appear here
             </Text>
+            <TouchableOpacity style={styles.button}>
+                <Text style={styles.buttonText}>Login</Text>
+            </TouchableOpacity>
         </View>
     );
 }
@@ -27,13 +30,29 @@ const styles = StyleSheet.create({
         fontSize: 32,
         fontWeight: 'bold',
         lineHeight: 32,
+        color: "white",
     },
     subtitle: {
         marginBottom: 16,
         opacity: 0.7,
+        color: "white",
+
     },
     description: {
         textAlign: 'center',
         opacity: 0.6,
+        color: "white",
     },
+    button:{
+        color: "white",
+        backgroundColor: "#9B65E2",
+        marginTop: 20,
+        paddingVertical: 20,
+        paddingHorizontal: 50,
+        borderRadius: 30,
+
+    },
+    buttonText: {
+        color: "white"
+    }
 });
