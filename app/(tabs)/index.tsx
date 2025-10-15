@@ -1,22 +1,15 @@
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 export default function HomeScreen() {
     return (
-        <ThemedView style={styles.container}>
-            <ThemedText
-                type="title"
-                style={styles.title}
-            >
-                 Home
-            </ThemedText>
-            <ThemedText style={styles.subtitle}>Main Feed</ThemedText>
-            <ThemedText style={styles.description}>
+        <View style={styles.container}>
+            <Text style={[styles.title, styles.titleText]}>Home</Text>
+            <Text style={styles.subtitle}>Main Feed</Text>
+            <Text style={styles.description}>
                 Your main music feed will appear here
-            </ThemedText>
-        </ThemedView>
+            </Text>
+        </View>
     );
 }
 
@@ -29,6 +22,11 @@ const styles = StyleSheet.create({
     },
     title: {
         marginBottom: 8,
+    },
+    titleText: {
+        fontSize: 32,
+        fontWeight: 'bold',
+        lineHeight: 32,
     },
     subtitle: {
         marginBottom: 16,
