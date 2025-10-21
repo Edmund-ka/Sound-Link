@@ -9,16 +9,22 @@
  */
 
 export const Fonts = {
-  // Instrument Serif fonts for headings
+  // Instrument Serif fonts for headings - trying different naming conventions
   heading: {
     regular: 'InstrumentSerif-Regular',
     italic: 'InstrumentSerif-Italic',
+    // Alternative names if the above don't work:
+    regularAlt: 'InstrumentSerif',
+    italicAlt: 'Instrument Serif Italic',
   },
   
   // Inter fonts for body text
   body: {
     regular: 'Inter-VariableFont',
     italic: 'Inter-Italic-Variable',
+    // Alternative names:
+    regularAlt: 'Inter',
+    italicAlt: 'Inter Variable',
   },
 };
 

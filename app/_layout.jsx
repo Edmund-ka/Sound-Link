@@ -3,8 +3,11 @@ import {
     DefaultTheme,
     ThemeProvider,
 } from '@react-navigation/native';
+import * as Font from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '../hooks/use-color-scheme.jsx';
@@ -15,6 +18,35 @@ export const unstable_settings = {
 
 export default function RootLayout() {
     const colorScheme = useColorScheme();
+    const [fontsLoaded, setFontsLoaded] = useState(false);
+
+    useEffect(() => {
+        async function loadFonts() {
+            try {
+                await Font.loadAsync({
+                    'InstrumentSerif-Regular': require('../assets/fonts/InstrumentSerif-Regular.ttf'),
+                    'InstrumentSerif-Italic': require('../assets/fonts/InstrumentSerif-Italic.ttf'),
+                    'Inter-VariableFont': require('../assets/fonts/Inter-VariableFont.ttf'),
+                    'Inter-Italic-Variable': require('../assets/fonts/Inter-Italic-Variable.ttf'),
+                });
+                setFontsLoaded(true);
+                console.log('Custom fonts loaded successfully');
+            } catch (error) {
+                console.error('Error loading fonts:', error);
+                setFontsLoaded(true); // Continue anyway
+            }
+        }
+
+        loadFonts();
+    }, []);
+
+    if (!fontsLoaded) {
+        return (
+            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                <Text>Loading fonts...</Text>
+            </View>
+        );
+    }
 
     return (
         <ThemeProvider
@@ -28,10 +60,6 @@ export default function RootLayout() {
                 <Stack.Screen
                     name="(tabs)"
                     options={{ headerShown: false }}
-                />
-                <Stack.Screen
-                    name="modal"
-                    options={{ presentation: 'modal', title: 'Modal' }}
                 />
             </Stack>
             <StatusBar style="auto" />

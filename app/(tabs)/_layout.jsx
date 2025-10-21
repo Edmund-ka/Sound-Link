@@ -1,8 +1,6 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
-
-import { HapticTab } from '../components/haptic-tab.jsx';
-import { IconSymbol } from '../components/ui/icon-symbol.jsx';
+import { IconSymbol } from '../../components/ui/icon-symbol.jsx';
 
 export default function TabLayout() {
     return (
@@ -10,7 +8,6 @@ export default function TabLayout() {
             screenOptions={{
                 tabBarActiveTintColor: '#0a7ea4',
                 headerShown: false,
-                tabBarButton: HapticTab,
             }}
         >
             <Tabs.Screen
