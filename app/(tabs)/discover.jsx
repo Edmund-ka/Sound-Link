@@ -27,13 +27,16 @@ const styles = StyleSheet.create({
         fontSize: 32,
         fontWeight: 'bold',
         lineHeight: 32,
+        color: 'white',
     },
     subtitle: {
         marginBottom: 16,
         opacity: 0.7,
+        color: 'white',
     },
     description: {
         textAlign: 'center',
         opacity: 0.6,
+        color: 'white',
     },
 });

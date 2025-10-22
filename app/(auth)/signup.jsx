@@ -1,6 +1,7 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Animated, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../../constants/Colors.js';
 
 // Floating Label Input Component
@@ -64,11 +65,20 @@ const FloatingLabelInput = ({ label, placeholder, secureTextEntry = false }) => 
 };
 
 export default function SignupScreen() {
+  const router = useRouter();
+
   return (
     <LinearGradient
       colors={Colors.gradient.primary}
       style={styles.container}
     >
+      <TouchableOpacity 
+        onPress={() => router.back()}
+        style={styles.backButton}
+      >
+        <Text style={styles.backButtonText}>←</Text>
+      </TouchableOpacity>
+      
       <View>
         <Text style={styles.header}>SOUND LINK</Text>
       </View>
@@ -100,6 +110,23 @@ const styles = StyleSheet.create({
     paddingTop: 60,
     display: 'flex',
     justifyContent: 'center',
+  },
+  backButton: {
+    position: 'absolute',
+    top: 60,
+    left: 30,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+  backButtonText: {
+    fontFamily: 'InstrumentSerif-Regular',
+    fontSize: 24,
+    color: 'white',
   },
   header: {
     fontFamily: 'InstrumentSerif-Regular',
