@@ -1,12 +1,31 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { IconSymbol } from '../../components/ui/icon-symbol.jsx';
+import { Colors } from '../../constants/Colors.js';
 
 export default function TabLayout() {
     return (
         <Tabs
             screenOptions={{
-                tabBarActiveTintColor: '#0a7ea4',
+                tabBarActiveTintColor: Colors.secondary,
+                tabBarInactiveTintColor: 'rgba(255, 255, 255, 0.8)',
+                tabBarLabelStyle: {
+                    fontWeight: 'bold',
+                    fontSize: 12,
+                },
+                tabBarStyle: {
+                    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                    borderTopWidth: 0,
+                    elevation: 0,
+                    shadowOpacity: 0,
+                    position: 'absolute',
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    backdropFilter: 'blur(20px)',
+                    borderTopColor: 'rgba(255, 255, 255, 0.2)',
+                    borderTopWidth: 1,
+                },
                 headerShown: false,
             }}
         >
@@ -16,7 +35,7 @@ export default function TabLayout() {
                     title: 'Home',
                     tabBarIcon: ({ color }) => (
                         <IconSymbol
-                            size={28}
+                            size={30}
                             name="house.fill"
                             color={color}
                         />
@@ -29,7 +48,7 @@ export default function TabLayout() {
                     title: 'Discover',
                     tabBarIcon: ({ color }) => (
                         <IconSymbol
-                            size={28}
+                            size={30}
                             name="magnifyingglass"
                             color={color}
                         />
@@ -42,7 +61,7 @@ export default function TabLayout() {
                     title: 'Chat',
                     tabBarIcon: ({ color }) => (
                         <IconSymbol
-                            size={28}
+                            size={30}
                             name="message.fill"
                             color={color}
                         />
@@ -55,7 +74,7 @@ export default function TabLayout() {
                     title: 'Profile',
                     tabBarIcon: ({ color }) => (
                         <IconSymbol
-                            size={28}
+                            size={30}
                             name="person.fill"
                             color={color}
                         />
