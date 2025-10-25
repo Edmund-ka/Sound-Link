@@ -1,0 +1,17 @@
+{
+    "name": "soundlink-web-auth",
+    "version": "1.0.0",
+    "description": "Web app to handle SoundLink email authentication",
+    "main": "server.js",
+    "scripts": {
+        "start": "node server.js",
+        "dev": "node server.js"
+    },
+    "keywords": [
+        "firebase",
+        "authentication",
+        "soundlink"
+    ],
+    "author": "SoundLink Team",
+    "license": "MIT"
+}

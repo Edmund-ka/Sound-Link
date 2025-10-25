@@ -1,22 +1,54 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
-import React from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Colors } from '../../constants/Colors.js';
 import { useRouter } from 'expo-router';
-
+import { sendSignInLinkToEmail } from 'firebase/auth';
+import React, { useState } from 'react';
+import { Alert, Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Colors } from '../../constants/Colors.js';
+import { auth } from '../../utils/firebase.js'; // make sure firebase.js exports 'auth'
 
 export default function LandingScreen() {
   const router = useRouter();
+  const [email, setEmail] = useState('');
 
+  // Action code settings for passwordless sign-in
+  const actionCodeSettings = {
+    url: "https://auth.soundlink.app/", // Production URL (index.html)
+    handleCodeInApp: true,
+    iOS: { bundleId: 'com.sf.soundlink' },
+    android: {
+      packageName: 'com.sf.soundlink',
+      installApp: true,
+      minimumVersion: '1',
+    },
+    dynamicLinkDomain: 'soundlink.page.link', // optional but recommended
+  };
+
+  const handleSendLink = async () => {
+    if (!email) return Alert.alert('Please enter your email');
+    try {
+      await sendSignInLinkToEmail(auth, email, actionCodeSettings);
+      await AsyncStorage.setItem('emailForSignIn', email);
+      Alert.alert(
+        'Check your inbox', 
+        'We sent you a sign-in link! Please check your email and click the link to complete sign-in.',
+        [
+          {
+            text: 'OK',
+            onPress: () => router.push('/(auth)/accountLink')
+          }
+        ]
+      );
+    } catch (error) {
+      Alert.alert('Error', error.message);
+    }
+  };
 
   return (
-    <LinearGradient
-      colors={Colors.gradient.primary}
-      style={styles.container}
-    >
+    <LinearGradient colors={Colors.gradient.primary} style={styles.container}>
       <View style={styles.contentContainer}>
         <Image
-          source={require("../../assets/images/landing/landing.png")}
+          source={require('../../assets/images/landing/landing.png')}
           style={styles.image}
         />
         <Text style={styles.header}>SOUND LINK</Text>
@@ -31,29 +63,27 @@ export default function LandingScreen() {
           </Text>
         </View>
       </View>
-      
+
       <View style={styles.buttonContainer}>
-        <View style={styles.buttonRow}>
-          <TouchableOpacity 
-            onPress={() => router.push('/(auth)/signup')}
-            style={styles.button}
-          >
-            <Text style={styles.buttonText}>Create Account</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            onPress={() => router.push('/(auth)/login')}
-            style={styles.button}
-          >
-            <Text style={styles.buttonText}>Log In</Text>
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.termsText}>
-          Terms and conditions apply
-        </Text>
+        <TextInput
+          style={styles.emailInput}
+          placeholder="Enter your email"
+          placeholderTextColor="rgba(255, 255, 255, 0.6)"
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        <TouchableOpacity onPress={handleSendLink} style={styles.button}>
+          <Text style={styles.buttonText}>Get Started</Text>
+        </TouchableOpacity>
+        <Text style={styles.termsText}>Terms and conditions apply</Text>
       </View>
     </LinearGradient>
   );
 }
+
 
 const styles = StyleSheet.create({
   container: {
@@ -65,11 +95,12 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    marginTop: 60,
   },
   image: {
     width: 300,
     height: 300,
-    marginBottom: 10,
+    marginBottom: 0,
   },
   header: {
     fontFamily: 'InstrumentSerif-Regular',
@@ -82,6 +113,7 @@ const styles = StyleSheet.create({
   textContainer: {
     paddingHorizontal: 10,
     alignItems: 'center',
+    marginTop: 0,
   },
   text: {
     fontFamily: 'InstrumentSerif-Regular',
@@ -104,11 +136,18 @@ const styles = StyleSheet.create({
   buttonContainer: {
     width: '100%',
     paddingBottom: 0,
+    gap: 16,
   },
-  buttonRow: {
-    width: '100%',
-    marginBottom: 10,
-    gap: 15,
+  emailInput: {
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    paddingVertical: 20,
+    paddingHorizontal: 20,
+    borderRadius: 10,
+    color: 'white',
+    fontSize: 16,
+    fontFamily: 'Inter-VariableFont',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
   },
   button: {
     backgroundColor: Colors.secondary,
