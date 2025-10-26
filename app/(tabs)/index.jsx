@@ -1,35 +1,40 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { Link } from 'expo-router';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Colors } from '../../constants/Colors.js';
 
 export default function HomeScreen() {
     return (
-        <View style={styles.container}>
-            <Text style={[styles.title, styles.titleText]}>Home</Text>
-            <Text style={styles.subtitle}>Main Feed</Text>
-            <Text style={styles.description}>
-                Your main music feed will appear here
-            </Text>
-            <TouchableOpacity style={styles.button}>
-                <Text style={styles.buttonText}>Login</Text>
-                
-            </TouchableOpacity>
+        <LinearGradient colors={Colors.gradient.primary} style={styles.container}>
+            <View style={styles.content}>
+                <Text style={[styles.title, styles.titleText]}>Home</Text>
+                <Text style={styles.subtitle}>Main Feed</Text>
+                <Text style={styles.description}>
+                    Your main music feed will appear here
+                </Text>
+                <TouchableOpacity style={styles.button}>
+                    <Text style={styles.buttonText}>Login</Text>
+                    
+                </TouchableOpacity>
 
-            <TouchableOpacity style={styles.button}>
-                <Link 
-                href= "/(auth)/landing"
-                style={styles.buttonText}>
-                Landing Page
-                </Link>      
-            </TouchableOpacity>
-
-            
-        </View>
+                <TouchableOpacity style={styles.button}>
+                    <Link 
+                    href= "/(auth)/landing"
+                    style={styles.buttonText}>
+                    Landing Page
+                    </Link>      
+                </TouchableOpacity>
+            </View>
+        </LinearGradient>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
+        flex: 1,
+    },
+    content: {
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',

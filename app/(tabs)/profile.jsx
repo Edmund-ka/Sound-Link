@@ -1,5 +1,7 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Colors } from '../../constants/Colors.js';
 import { useAuth } from '../../hooks/useAuth';
 
 export default function ProfileScreen() {
@@ -14,29 +16,34 @@ export default function ProfileScreen() {
     };
 
     return (
-        <View style={styles.container}>
-            <Text style={[styles.title, styles.titleText]}>Profile</Text>
-            <Text style={styles.subtitle}>User Info</Text>
-            <Text style={styles.description}>
-                Edit your info, see linked accounts, and log out
-            </Text>
-            
-            {user && (
-                <View style={styles.userInfo}>
-                    <Text style={styles.userEmail}>{user.email}</Text>
-                    <Text style={styles.userId}>UID: {user.uid}</Text>
-                </View>
-            )}
-            
-            <TouchableOpacity style={styles.signOutButton} onPress={handleSignOut}>
-                <Text style={styles.signOutText}>Sign Out</Text>
-            </TouchableOpacity>
-        </View>
+        <LinearGradient colors={Colors.gradient.primary} style={styles.container}>
+            <View style={styles.content}>
+                <Text style={[styles.title, styles.titleText]}>Profile</Text>
+                <Text style={styles.subtitle}>User Info</Text>
+                <Text style={styles.description}>
+                    Edit your info, see linked accounts, and log out
+                </Text>
+                
+                {user && (
+                    <View style={styles.userInfo}>
+                        <Text style={styles.userEmail}>{user.email}</Text>
+                        <Text style={styles.userId}>UID: {user.uid}</Text>
+                    </View>
+                )}
+                
+                <TouchableOpacity style={styles.signOutButton} onPress={handleSignOut}>
+                    <Text style={styles.signOutText}>Sign Out</Text>
+                </TouchableOpacity>
+            </View>
+        </LinearGradient>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
+        flex: 1,
+    },
+    content: {
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',

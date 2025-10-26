@@ -1,8 +1,0 @@
-{
-  "ios": {
-    "bundleIdentifier": "com.edmundosafo818.soundlink-web-auth"
-  },
-  "android": {
-    "package": "com.edmundosafo818.soundlinkwebauth"
-  }
-}
