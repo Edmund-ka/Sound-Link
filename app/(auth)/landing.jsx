@@ -1,22 +1,17 @@
 import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
 import React from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../../constants/Colors.js';
-import { useRouter } from 'expo-router';
-
 
 export default function LandingScreen() {
   const router = useRouter();
 
-
   return (
-    <LinearGradient
-      colors={Colors.gradient.primary}
-      style={styles.container}
-    >
+    <LinearGradient colors={Colors.gradient.primary} style={styles.container}>
       <View style={styles.contentContainer}>
         <Image
-          source={require("../../assets/images/landing/landing.png")}
+          source={require('../../assets/images/landing/landing.png')}
           style={styles.image}
         />
         <Text style={styles.header}>SOUND LINK</Text>
@@ -31,29 +26,20 @@ export default function LandingScreen() {
           </Text>
         </View>
       </View>
-      
+
       <View style={styles.buttonContainer}>
-        <View style={styles.buttonRow}>
-          <TouchableOpacity 
-            onPress={() => router.push('/(auth)/signup')}
-            style={styles.button}
-          >
-            <Text style={styles.buttonText}>Create Account</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            onPress={() => router.push('/(auth)/login')}
-            style={styles.button}
-          >
-            <Text style={styles.buttonText}>Log In</Text>
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.termsText}>
-          Terms and conditions apply
-        </Text>
+        <TouchableOpacity 
+          onPress={() => router.push('/(auth)/auth-choice')} 
+          style={styles.button}
+        >
+          <Text style={styles.buttonText}>Get Started</Text>
+        </TouchableOpacity>
+        <Text style={styles.termsText}>Terms and conditions apply</Text>
       </View>
     </LinearGradient>
   );
 }
+
 
 const styles = StyleSheet.create({
   container: {
@@ -65,11 +51,12 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    marginTop: 60,
   },
   image: {
     width: 300,
     height: 300,
-    marginBottom: 10,
+    marginBottom: 0,
   },
   header: {
     fontFamily: 'InstrumentSerif-Regular',
@@ -77,11 +64,11 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: 'white',
     textAlign: 'center',
-    marginBottom: 20,
+    marginBottom: 50,
   },
   textContainer: {
-    paddingHorizontal: 10,
     alignItems: 'center',
+    marginTop: 0,
   },
   text: {
     fontFamily: 'InstrumentSerif-Regular',
@@ -104,11 +91,7 @@ const styles = StyleSheet.create({
   buttonContainer: {
     width: '100%',
     paddingBottom: 0,
-  },
-  buttonRow: {
-    width: '100%',
-    marginBottom: 10,
-    gap: 15,
+    gap: 16,
   },
   button: {
     backgroundColor: Colors.secondary,

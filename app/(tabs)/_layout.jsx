@@ -1,9 +1,30 @@
-import { Tabs } from 'expo-router';
-import React from 'react';
+import { Tabs, useRouter } from 'expo-router';
+import React, { useEffect } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import { IconSymbol } from '../../components/ui/icon-symbol.jsx';
 import { Colors } from '../../constants/Colors.js';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function TabLayout() {
+    const { user, loading, initializing } = useAuth();
+    const router = useRouter();
+
+    useEffect(() => {
+        if (!initializing && !loading && !user) {
+            // User is not authenticated, redirect to landing page
+            router.replace('/(auth)/landing');
+        }
+    }, [user, loading, initializing, router]);
+
+    // Show loading screen while checking auth state
+    if (initializing || loading || !user) {
+        return (
+            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                <ActivityIndicator size="large" color={Colors.secondary} />
+            </View>
+        );
+    }
+
     return (
         <Tabs
             screenOptions={{
@@ -15,7 +36,6 @@ export default function TabLayout() {
                 },
                 tabBarStyle: {
                     backgroundColor: 'rgba(255, 255, 255, 0.05)',
-                    borderTopWidth: 0,
                     elevation: 0,
                     shadowOpacity: 0,
                     position: 'absolute',

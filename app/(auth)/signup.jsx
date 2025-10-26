@@ -1,193 +1,175 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { createUserWithEmailAndPassword } from 'firebase/auth';
 import React, { useState } from 'react';
-import { Animated, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../../constants/Colors.js';
+import { auth } from '../../utils/firebase.js';
 
-// Floating Label Input Component
-const FloatingLabelInput = ({ label, placeholder, secureTextEntry = false }) => {
-  const [isFocused, setIsFocused] = useState(false);
-  const [value, setValue] = useState('');
-  const [animatedValue] = useState(new Animated.Value(0));
+export default function SignUpScreen() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleFocus = () => {
-    setIsFocused(true);
-    Animated.timing(animatedValue, {
-      toValue: 1,
-      duration: 200,
-      useNativeDriver: false,
-    }).start();
-  };
+  const handleSignUp = async () => {
+    if (!email || !password) {
+      return Alert.alert('Error', 'Please enter both email and password');
+    }
 
-  const handleBlur = () => {
-    if (!value) {
-      setIsFocused(false);
-      Animated.timing(animatedValue, {
-        toValue: 0,
-        duration: 200,
-        useNativeDriver: false,
-      }).start();
+    if (password.length < 6) {
+      return Alert.alert('Error', 'Password must be at least 6 characters');
+    }
+
+    if (password !== confirmPassword) {
+      return Alert.alert('Error', 'Passwords do not match');
+    }
+
+    setLoading(true);
+    try {
+      await createUserWithEmailAndPassword(auth, email, password);
+      // Navigation will happen automatically via auth state change
+    } catch (error) {
+      Alert.alert('Sign Up Error', error.message);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const labelStyle = {
-    position: 'absolute',
-    left: 0,
-    top: animatedValue.interpolate({
-      inputRange: [0, 1],
-      outputRange: [20, -10],
-    }),
-    fontSize: animatedValue.interpolate({
-      inputRange: [0, 1],
-      outputRange: [20, 20],
-    }),
-    color: 'white',
-    fontFamily: 'InstrumentSerif-Regular',
-  };
-
   return (
-    <View style={styles.inputContainer}>
-      <Animated.Text style={labelStyle}>
-        {label}
-      </Animated.Text>
-      <TextInput
-        style={styles.input}
-        value={value}
-        onChangeText={setValue}
-        onFocus={handleFocus}
-        onBlur={handleBlur}
-        secureTextEntry={secureTextEntry}
-        placeholderTextColor="transparent"
-      />
-      <View style={[styles.underline, isFocused && styles.underlineFocused]} />
-    </View>
-  );
-};
-
-export default function SignupScreen() {
-  const router = useRouter();
-
-  return (
-    <LinearGradient
-      colors={Colors.gradient.primary}
-      style={styles.container}
-    >
-      <TouchableOpacity 
-        onPress={() => router.back()}
-        style={styles.backButton}
+    <LinearGradient colors={Colors.gradient.primary} style={styles.container}>
+      <KeyboardAvoidingView 
+        style={styles.keyboardAvoidingView}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
       >
-        <Text style={styles.backButtonText}>←</Text>
-      </TouchableOpacity>
-      
-      <View>
-        <Text style={styles.header}>SOUND LINK</Text>
-      </View>
-      
-      <View style={styles.bodyContainer}>
-        <Text style={styles.subText}>Sign Up</Text>
-        
-        <FloatingLabelInput label="Email" />
-        <FloatingLabelInput label="Password" secureTextEntry={true} />
-        <FloatingLabelInput label="Confirm Password" secureTextEntry={true} />
-        
-        <TouchableOpacity style={styles.button}>
-          <Text style={styles.buttonText}>Create Account</Text>
-        </TouchableOpacity>
-      </View>
-      
-      <Text style={styles.termsText}>
-        By signing up in you are agreeing to the terms and conditions
-      </Text>
+        <View style={styles.contentContainer}>
+          <Image
+            source={require('../../assets/images/soundLink_logo.png')}
+            style={styles.logo}
+          />
+          <Text style={styles.header}>Create Account</Text>
+          <Text style={styles.subText}>
+            Sign up to start enjoying music with friends
+          </Text>
+        </View>
+
+        <View style={styles.formContainer}>
+          <TextInput
+            style={styles.input}
+            placeholder="Email"
+            placeholderTextColor="rgba(255, 255, 255, 0.6)"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!loading}
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Password"
+            placeholderTextColor="rgba(255, 255, 255, 0.6)"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!loading}
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Confirm Password"
+            placeholderTextColor="rgba(255, 255, 255, 0.6)"
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!loading}
+          />
+          
+          <TouchableOpacity 
+            onPress={handleSignUp} 
+            style={[styles.button, loading && styles.buttonDisabled]}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="white" />
+            ) : (
+              <Text style={styles.buttonText}>Sign Up</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
     </LinearGradient>
   );
 }
 
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 30,
-    paddingTop: 60,
-    display: 'flex',
+    paddingHorizontal: 20,
+    paddingVertical: 40,
+  },
+  keyboardAvoidingView: {
+    flex: 1,
     justifyContent: 'center',
   },
-  backButton: {
-    position: 'absolute',
-    top: 60,
-    left: 30,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  contentContainer: {
     alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 1,
+    marginBottom: 40,
   },
-  backButtonText: {
-    fontFamily: 'InstrumentSerif-Regular',
-    fontSize: 24,
-    color: 'white',
+  logo: {
+    width: 80,
+    height: 80,
+    marginBottom: 20,
   },
   header: {
     fontFamily: 'InstrumentSerif-Regular',
-    fontSize: 38,
+    fontSize: 32,
     fontWeight: 'bold',
     color: 'white',
     textAlign: 'center',
-    marginBottom: 20,
-  },
-  subText: {
-    fontFamily: 'InstrumentSerif-Regular',
-    color: 'white',
-    fontSize: 35,
     marginBottom: 10,
   },
-  bodyContainer: {
-    display: 'flex',
-    gap: 30,
+  subText: {
+    fontFamily: 'Inter-VariableFont',
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.7)',
+    textAlign: 'center',
   },
-  inputContainer: {
-    position: 'relative',
-    marginBottom: 5,
+  formContainer: {
+    width: '100%',
+    gap: 16,
   },
   input: {
-    height: 50,
-    paddingTop: 20,
-    paddingBottom: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderRadius: 10,
     color: 'white',
     fontSize: 16,
-    backgroundColor: 'transparent',
-  },
-  underline: {
-    height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
-    width: '100%',
-  },
-  underlineFocused: {
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
-    height: 2,
+    fontFamily: 'Inter-VariableFont',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
   },
   button: {
     backgroundColor: Colors.secondary,
-    paddingVertical: 20,
-    paddingHorizontal: 40,
-    borderRadius: 50,
-    marginTop: 10,
+    paddingVertical: 16,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
+    marginTop: 10,
+  },
+  buttonDisabled: {
+    opacity: 0.6,
   },
   buttonText: {
     fontFamily: 'InstrumentSerif-Regular',
-    fontSize: 20,
+    fontSize: 18,
     color: 'white',
     textAlign: 'center',
-  },
-  termsText: {
-    fontFamily: 'Inter-VariableFont',
-    fontSize: 10,
-    color: 'grey',
-    textAlign: 'center',
-    paddingTop: 10,
   },
 });
