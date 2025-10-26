@@ -14,7 +14,7 @@ import { useColorScheme } from '../hooks/use-color-scheme.jsx';
 import { AuthProvider } from '../hooks/useAuth';
 
 export const unstable_settings = {
-    anchor: '(auth)',
+    anchor: '(auth)/landing',
 };
 
 export default function RootLayout() {

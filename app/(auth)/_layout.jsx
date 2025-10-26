@@ -11,10 +11,10 @@ export default function AuthLayout() {
             // User is authenticated, redirect to main app
             router.replace('/(tabs)');
         }
-    }, [user, loading, initializing]);
+    }, [user, loading, initializing, router]);
 
     if (initializing || loading) {
-        return null; // Or a loading screen
+        return null; // Loading screen
     }
 
     return (
@@ -24,7 +24,15 @@ export default function AuthLayout() {
                 options={{ headerShown: false }}
             />
             <Stack.Screen
-                name="accountLink"
+                name="auth-choice"
+                options={{ headerShown: false }}
+            />
+            <Stack.Screen
+                name="signup"
+                options={{ headerShown: false }}
+            />
+            <Stack.Screen
+                name="login"
                 options={{ headerShown: false }}
             />
         </Stack>

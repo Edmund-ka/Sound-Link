@@ -1,48 +1,11 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { sendSignInLinkToEmail } from 'firebase/auth';
-import React, { useState } from 'react';
-import { Alert, Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React from 'react';
+import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../../constants/Colors.js';
-import { auth } from '../../utils/firebase.js'; // make sure firebase.js exports 'auth'
 
 export default function LandingScreen() {
   const router = useRouter();
-  const [email, setEmail] = useState('');
-
-  // Action code settings for passwordless sign-in
-  const actionCodeSettings = {
-    url: "https://auth.soundlink.app/", // Production URL (index.html)
-    handleCodeInApp: true,
-    iOS: { bundleId: 'com.sf.soundlink' },
-    android: {
-      packageName: 'com.sf.soundlink',
-      installApp: true,
-      minimumVersion: '1',
-    },
-    dynamicLinkDomain: 'soundlink.page.link', // optional but recommended
-  };
-
-  const handleSendLink = async () => {
-    if (!email) return Alert.alert('Please enter your email');
-    try {
-      await sendSignInLinkToEmail(auth, email, actionCodeSettings);
-      await AsyncStorage.setItem('emailForSignIn', email);
-      Alert.alert(
-        'Check your inbox', 
-        'We sent you a sign-in link! Please check your email and click the link to complete sign-in.',
-        [
-          {
-            text: 'OK',
-            onPress: () => router.push('/(auth)/accountLink')
-          }
-        ]
-      );
-    } catch (error) {
-      Alert.alert('Error', error.message);
-    }
-  };
 
   return (
     <LinearGradient colors={Colors.gradient.primary} style={styles.container}>
@@ -65,17 +28,10 @@ export default function LandingScreen() {
       </View>
 
       <View style={styles.buttonContainer}>
-        <TextInput
-          style={styles.emailInput}
-          placeholder="Enter your email"
-          placeholderTextColor="rgba(255, 255, 255, 0.6)"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <TouchableOpacity onPress={handleSendLink} style={styles.button}>
+        <TouchableOpacity 
+          onPress={() => router.push('/(auth)/auth-choice')} 
+          style={styles.button}
+        >
           <Text style={styles.buttonText}>Get Started</Text>
         </TouchableOpacity>
         <Text style={styles.termsText}>Terms and conditions apply</Text>
@@ -108,10 +64,9 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: 'white',
     textAlign: 'center',
-    marginBottom: 20,
+    marginBottom: 50,
   },
   textContainer: {
-    paddingHorizontal: 10,
     alignItems: 'center',
     marginTop: 0,
   },
@@ -137,17 +92,6 @@ const styles = StyleSheet.create({
     width: '100%',
     paddingBottom: 0,
     gap: 16,
-  },
-  emailInput: {
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    paddingVertical: 20,
-    paddingHorizontal: 20,
-    borderRadius: 10,
-    color: 'white',
-    fontSize: 16,
-    fontFamily: 'Inter-VariableFont',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
   },
   button: {
     backgroundColor: Colors.secondary,

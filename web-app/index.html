@@ -95,21 +95,47 @@
                     window.location.href
                 )}`;
 
-                // Try to open the mobile app
-                window.location.href = deepLinkUrl;
-
-                // Show success message
+                // Show loading message
                 document.getElementById('content').innerHTML = `
-                <p class="success">✅ Opening SoundLink app...</p>
-                <p>If the app doesn't open automatically, please open it manually.</p>
-            `;
+                    <div class="spinner"></div>
+                    <p>Opening SoundLink app...</p>
+                `;
+
+                // Try to open the mobile app with better error handling
+                try {
+                    // Create a hidden iframe to attempt the deep link
+                    const iframe = document.createElement('iframe');
+                    iframe.style.display = 'none';
+                    iframe.src = deepLinkUrl;
+                    document.body.appendChild(iframe);
+
+                    // Remove iframe after a short delay
+                    setTimeout(() => {
+                        document.body.removeChild(iframe);
+                    }, 1000);
+
+                    // Show success message
+                    setTimeout(() => {
+                        document.getElementById('content').innerHTML = `
+                            <p class="success">✅ Redirecting to SoundLink app...</p>
+                            <p>If the app doesn't open automatically, please open it manually.</p>
+                        `;
+                    }, 500);
+                } catch (error) {
+                    // If deep link fails, show instructions
+                    document.getElementById('content').innerHTML = `
+                        <p>Please open the SoundLink app on your mobile device.</p>
+                        <p>The sign-in link has been processed and your app should handle the authentication.</p>
+                    `;
+                }
 
                 // Fallback: if app doesn't open, show instructions
                 setTimeout(() => {
                     document.getElementById('content').innerHTML = `
-                    <p>Please open the SoundLink app on your mobile device.</p>
-                    <p>The sign-in link has been processed and your app should handle the authentication.</p>
-                `;
+                        <p>Please open the SoundLink app on your mobile device.</p>
+                        <p>The sign-in link has been processed and your app should handle the authentication.</p>
+                        <p><strong>Note:</strong> Make sure the SoundLink app is installed on your device.</p>
+                    `;
                 }, 3000);
             }
 
