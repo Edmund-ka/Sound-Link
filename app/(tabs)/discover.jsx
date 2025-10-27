@@ -5,340 +5,262 @@ import { StyleSheet, Text, View, Image, ScrollView } from 'react-native';
 
 export default function DiscoverScreen() {
     return (
-<LinearGradient
-        colors={Colors.gradient.primary}
-        style={styles.container}>
+<LinearGradient colors={Colors.gradient.primary} style={styles.container}>
     <ScrollView showsVerticalScrollIndicator={false}>
 
-            <View style = {styles.header}>
-                <Image source = {require("../../assets/images/discover/profileicon-removebg-preview.png")} 
-                style = {styles.image}/>
-                <Text style = {styles.headertext}>
-                    Discover
-                </Text>
-                <Image source = {require("../../assets/images/discover/searchicon.png")}
-                style = {styles.image}/>
+        {/* Discover, Search, and Profile */}
+        <View style = {styles.header}>
+            <Text style = {styles.headertext}>Discover</Text>
+            <View style = {styles.userandsearch}>
+                <Image source = {require("../../assets/images/discover/searchicon.png")} style = {styles.image}/>
+                <Image source = {require("../../assets/images/discover/profileicon-removebg-preview.png")} style = {styles.image}/>
             </View>
+        </View>
 
-            <Text style = {styles.headers}>
-                    Link Up
-            </Text>
-
-            <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator = {false}
-                contentContainerStyle = {styles.users}>
-                    <View style = {styles.people}>
-                        <View style = {styles.usersimage}></View>
-                        <Text style = {styles.userstext}>
-                            User
-                        </Text>
-                    </View>
-                    <View style = {styles.people}>
-                        <View style = {styles.usersimage}></View>
-                        <Text style = {styles.userstext}>
-                            User
-                        </Text>
-                    </View>
-                    <View style = {styles.people}>
-                        <View style = {styles.usersimage}></View>
-                        <Text style = {styles.userstext}>
-                            User
-                        </Text>
-                    </View>
-                    <View style = {styles.people}>
-                        <View style = {styles.usersimage}></View>
-                        <Text style = {styles.userstext}>
-                            User
-                        </Text>
-                    </View>
-                    <View style = {styles.people}>
-                        <View style = {styles.usersimage}></View>
-                        <Text style = {styles.userstext}>
-                            User
-                        </Text>
-                    </View>
-                    <View style = {styles.people}>
-                        <View style = {styles.usersimage}></View>
-                        <Text style = {styles.userstext}>
-                            User
-                        </Text>
-                    </View>
-                    <View style = {styles.people}>
-                        <View style = {styles.usersimage}></View>
-                        <Text style = {styles.userstext}>
-                            User
-                        </Text>
-                    </View>
-                    <View style = {styles.people}>
-                        <View style = {styles.usersimage}></View>
-                        <Text style = {styles.userstext}>
-                            User
-                        </Text>
-                    </View>  
-            </ScrollView>
-            
-            <Text style = {styles.headers}>
-                    Top Playlists
-            </Text>
-            
-            <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.playlists}
-            > 
-            <View style = {styles.playlist}>
-                <View style = {styles.playlistplaceholder}>
-                </View>
-                <Text style = {styles.playlisttext}>
-                    Name of Playlist
-                </Text>
+        {/* Add Random Users */}
+        <Text style = {styles.headers}>Link Up</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator = {false} contentContainerStyle = {styles.Hscroll}>
+            <View style = {styles.container}>
+                <View style = {styles.usersimage}></View>
+                <Text style = {styles.text}>User</Text>
             </View>
-            <View style = {styles.playlist}>
-                <View style = {styles.playlistplaceholder}>
-                </View>
-                <Text style = {styles.playlisttext}>
-                    Name of Playlist
-                </Text>
+            <View style = {styles.container}>
+                <View style = {styles.usersimage}></View>
+                <Text style = {styles.text}>User</Text>
             </View>
-            <View style = {styles.playlist}>
-                <View style = {styles.playlistplaceholder}>
-                </View>
-                <Text style = {styles.playlisttext}>
-                    Name of Playlist
-                </Text>
+            <View style = {styles.container}>
+                <View style = {styles.usersimage}></View>
+                <Text style = {styles.text}>User</Text>
             </View>
-            <View style = {styles.playlist}>
-                <View style = {styles.playlistplaceholder}>
-                </View>
-                <Text style = {styles.playlisttext}>
-                    Name of Playlist
-                </Text>
+            <View style = {styles.container}>
+                <View style = {styles.usersimage}></View>
+                <Text style = {styles.text}>User</Text>
             </View>
-            <View style = {styles.playlist}>
-                <View style = {styles.playlistplaceholder}>
-                </View>
-                <Text style = {styles.playlisttext}>
-                    Name of Playlist
-                </Text>
+            <View style = {styles.container}>
+                <View style = {styles.usersimage}></View>
+                <Text style = {styles.text}>User</Text>
             </View>
-            <View style = {styles.playlist}>
-                <View style = {styles.playlistplaceholder}>
-                </View>
-                <Text style = {styles.playlisttext}>
-                    Name of Playlist
-                </Text>
+            <View style = {styles.container}>
+                <View style = {styles.usersimage}></View>
+                <Text style = {styles.text}>User</Text>
             </View>
-            <View style = {styles.playlist}>
-                <View style = {styles.playlistplaceholder}>
-                </View>
-                <Text style = {styles.playlisttext}>
-                    Name of Playlist
-                </Text>
+            <View style = {styles.container}>
+                <View style = {styles.usersimage}></View>
+                <Text style = {styles.text}>User</Text>
             </View>
-            <View style = {styles.playlist}>
-                <View style = {styles.playlistplaceholder}>
-                </View>
-                <Text style = {styles.playlisttext}>
-                    Name of Playlist
-                </Text>
+            <View style = {styles.container}>
+                <View style = {styles.usersimage}></View>
+                <Text style = {styles.text}>User</Text>
             </View>
-            </ScrollView>
+        </ScrollView>
 
-            <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator = {false}
-                contentContainerStyle = {styles.genres}
-                >
-                <View style = {styles.genrePill}>
-                    <Text style = {styles.genreText}>Genre</Text>
-                </View>
-                <View style = {styles.genrePill}>
-                    <Text style = {styles.genreText}>Genre</Text>
-                </View>
-                <View style = {styles.genrePill}>
-                    <Text style = {styles.genreText}>Genre</Text>
-                </View>
+        {/* Genre Bar */}
+        <ScrollView horizontal showsHorizontalScrollIndicator = {false} contentContainerStyle = {styles.Hscroll}>
+            <View style = {styles.genre}>
+                <Text style = {styles.genretext}>Genre</Text>
+            </View>
+            <View style = {styles.genre}>
+                <Text style = {styles.genretext}>Genre</Text>
+            </View>
+            <View style = {styles.genre}>
+                <Text style = {styles.genretext}>Genre</Text>
+            </View>
+            <View style = {styles.genre}>
+                <Text style = {styles.genretext}>Genre</Text>
+            </View>
+            <View style = {styles.genre}>
+                <Text style = {styles.genretext}>Genre</Text>
+            </View>
+            <View style = {styles.genre}>
+                <Text style = {styles.genretext}>Genre</Text>
+            </View>
+            <View style = {styles.genre}>
+                <Text style = {styles.genretext}>Genre</Text>
+            </View>
+            <View style = {styles.genre}>
+                <Text style = {styles.genretext}>Genre</Text>
+            </View>
+            <View style = {styles.genre}>
+                <Text style = {styles.genretext}>Genre</Text>
+            </View>
+            <View style = {styles.genre}>
+                <Text style = {styles.genretext}>Genre</Text>
+            </View>
+            <View style = {styles.genre}>
+                <Text style = {styles.genretext}>Genre</Text>
+            </View>
+            <View style = {styles.genre}>
+                <Text style = {styles.genretext}>Genre</Text>
+            </View>
+        </ScrollView>
 
-                <View style = {styles.genrePill}>
-                    <Text style = {styles.genreText}>Genre</Text>
-                </View>
-                <View style = {styles.genrePill}>
-                    <Text style = {styles.genreText}>Genre</Text>
-                </View>
+        {/* Top Artists */}
+        <Text style = {styles.headers}>Top Artists</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator = {false} contentContainerStyle = {styles.Hscroll}>
+            <View style = {styles.container}>
+                <View style = {styles.artistimage}></View>
+                <Text style = {styles.text}>Artist</Text>
+            </View>
+            <View style = {styles.container}>
+                <View style = {styles.artistimage}></View>
+                <Text style = {styles.text}>Artist</Text>
+            </View>
+            <View style = {styles.container}>
+                <View style = {styles.artistimage}></View>
+                <Text style = {styles.text}>Artist</Text>
+            </View>
+            <View style = {styles.container}>
+                <View style = {styles.artistimage}></View>
+                <Text style = {styles.text}>Artist</Text>
+            </View>
+            <View style = {styles.container}>
+                <View style = {styles.artistimage}></View>
+                <Text style = {styles.text}>Artist</Text>
+            </View>
+            <View style = {styles.container}>
+                <View style = {styles.artistimage}></View>
+                <Text style = {styles.text}>Artist</Text>
+            </View>
+            <View style = {styles.container}>
+                <View style = {styles.artistimage}></View>
+                <Text style = {styles.text}>Artist</Text>
+            </View>
+            <View style = {styles.container}>
+                <View style = {styles.artistimage}></View>
+                <Text style = {styles.text}>Artist</Text>
+            </View>
+        </ScrollView>
+        
+        {/* Top Playlists */}
+        <Text style = {styles.headers}>Top Playlists</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator = {false} contentContainerStyle = {styles.Hscroll}>
+            <View style = {styles.container}>
+                <View style = {styles.playlistimage}></View>
+                <Text style = {styles.text}>Name of Playlist</Text>
+            </View>
+            <View style = {styles.container}>
+                <View style = {styles.playlistimage}></View>
+                <Text style = {styles.text}>Name of Playlist</Text>
+            </View>
+            <View style = {styles.container}>
+                <View style = {styles.playlistimage}></View>
+                <Text style = {styles.text}>Name of Playlist</Text>
+            </View>
+            <View style = {styles.container}>
+                <View style = {styles.playlistimage}></View>
+                <Text style = {styles.text}>Name of Playlist</Text>
+            </View>
+            <View style = {styles.container}>
+                <View style = {styles.playlistimage}></View>
+                <Text style = {styles.text}>Name of Playlist</Text>
+            </View>
+            <View style = {styles.container}>
+                <View style = {styles.playlistimage}></View>
+                <Text style = {styles.text}>Name of Playlist</Text>
+            </View>
+            <View style = {styles.container}>
+                <View style = {styles.playlistimage}></View>
+                <Text style = {styles.text}>Name of Playlist</Text>
+            </View>
+            <View style = {styles.container}>
+                <View style = {styles.playlistimage}></View>
+                <Text style = {styles.text}>Name of Playlist</Text>
+            </View>
+        </ScrollView>
 
-                <View style = {styles.genrePill}>
-                    <Text style = {styles.genreText}>Genre</Text>
+        {/* Top Songs */}
+        <Text style = {styles.headers}>Top Songs</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator = {false} contentContainerStyle = {styles.Hscroll}>
+                <View style = {styles.container}>
+                    <View style = {styles.songimage}></View>
+                    <Text style = {styles.text}>Song</Text>
                 </View>
-                <View style = {styles.genrePill}>
-                    <Text style = {styles.genreText}>Genre</Text>
+                <View style={styles.container}>
+                    <View style={styles.songimage}></View>
+                    <Text style={styles.text}>Song</Text>
                 </View>
+                <View style={styles.container}>
+                    <View style={styles.songimage}></View>
+                    <Text style={styles.text}>Song</Text>
+                </View>
+                <View style={styles.container}>
+                    <View style={styles.songimage}></View>
+                    <Text style={styles.text}>Song</Text>
+                </View>
+                <View style={styles.container}>
+                    <View style={styles.songimage}></View>
+                    <Text style={styles.text}>Song</Text>
+                </View>
+                <View style={styles.container}>
+                    <View style={styles.songimage}></View>
+                    <Text style={styles.text}>Song</Text>
+                </View>
+                <View style={styles.container}>
+                    <View style={styles.songimage}></View>
+                    <Text style={styles.text}>Song</Text>
+                </View>
+                <View style={styles.container}>
+                    <View style={styles.songimage}></View>
+                    <Text style={styles.text}>Song</Text>
+                </View>
+                <View style={styles.container}>
+                    <View style={styles.songimage}></View>
+                    <Text style={styles.text}>Song</Text>
+                </View>
+                <View style={styles.container}>
+                    <View style={styles.songimage}></View>
+                    <Text style={styles.text}>Song</Text>
+                </View>
+        </ScrollView>
 
-                <View style = {styles.genrePill}>
-                    <Text style = {styles.genreText}>Genre</Text>
+        {/* Top Albums */}
+        <Text style = {styles.headers}>Top Albums</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator = {false} contentContainerStyle = {styles.Hscroll}>
+            <ScrollView horizontal showsHorizontalScrollIndicator = {false} contentContainerStyle = {styles.Hscroll}>
+            <View style = {styles.footer}>
+                <View style = {styles.container}>
+                    <View style = {styles.albumimage}></View>
+                    <Text style = {styles.text}>Album</Text>
                 </View>
-                <View style = {styles.genrePill}>
-                    <Text style = {styles.genreText}>Genre</Text>
+                <View style={styles.container}>
+                    <View style={styles.albumimage}></View>
+                    <Text style={styles.text}>Album</Text>
                 </View>
-
-                <View style = {styles.genrePill}>
-                    <Text style = {styles.genreText}>Genre</Text>
+                <View style = {styles.container}>
+                    <View style = {styles.albumimage}></View>
+                    <Text style = {styles.text}>Album</Text>
                 </View>
-            </ScrollView>
-
-            <Text style = {styles.headers}>
-                    Today's Hits
-            </Text>
-
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} 
-            contentContainerStyle = {styles.hits}>
-            <View>
-                <View style={{ flexDirection: 'row' }}>
-                <View style={styles.songcontainer}>
-                    <View style={styles.song} />
-                    <Text style={styles.songtext}>Song</Text>
+                <View style={styles.container}>
+                    <View style={styles.albumimage}></View>
+                    <Text style={styles.text}>Album</Text>
                 </View>
-                <View style={styles.albumcontainer}>
-                    <View style={styles.album} />
-                    <Text style={styles.albumtext}>Album</Text>
+                <View style = {styles.container}>
+                    <View style = {styles.albumimage}></View>
+                    <Text style = {styles.text}>Album</Text>
                 </View>
-                <View style={styles.songcontainer}>
-                    <View style={styles.song} />
-                    <Text style={styles.songtext}>Song</Text>
+                <View style={styles.container}>
+                    <View style={styles.albumimage}></View>
+                    <Text style={styles.text}>Album</Text>
                 </View>
-                <View style={styles.albumcontainer}>
-                    <View style={styles.album} />
-                    <Text style={styles.albumtext}>Album</Text>
+                <View style = {styles.container}>
+                    <View style = {styles.albumimage}></View>
+                    <Text style = {styles.text}>Album</Text>
                 </View>
-                <View style={styles.songcontainer}>
-                    <View style={styles.song} />
-                    <Text style={styles.songtext}>Song</Text>
+                <View style={styles.container}>
+                    <View style={styles.albumimage}></View>
+                    <Text style={styles.text}>Album</Text>
                 </View>
-                <View style={styles.albumcontainer}>
-                    <View style={styles.album} />
-                    <Text style={styles.albumtext}>Album</Text>
+                <View style = {styles.container}>
+                    <View style = {styles.albumimage}></View>
+                    <Text style = {styles.text}>Album</Text>
                 </View>
-                <View style={styles.songcontainer}>
-                    <View style={styles.song} />
-                    <Text style={styles.songtext}>Song</Text>
-                </View>
-                <View style={styles.albumcontainer}>
-                    <View style={styles.album} />
-                    <Text style={styles.albumtext}>Album</Text>
-                </View>
-                <View style={styles.songcontainer}>
-                    <View style={styles.song} />
-                    <Text style={styles.songtext}>Song</Text>
-                </View>
-                <View style={styles.albumcontainer}>
-                    <View style={styles.album} />
-                    <Text style={styles.albumtext}>Album</Text>
-                    
-                </View>
-                </View>
-
-                <View style={{ flexDirection: 'row', marginTop: 8 }}>
-                <View style={styles.albumcontainer}>
-                    <View style={styles.album} />
-                    <Text style={styles.albumtext}>Album</Text>
-                </View>
-                <View style={styles.songcontainer}>
-                    <View style={styles.song} />
-                    <Text style={styles.songtext}>Song</Text>
-                </View>
-                <View style={styles.albumcontainer}>
-                    <View style={styles.album} />
-                    <Text style={styles.albumtext}>Album</Text>
-                </View>
-                <View style={styles.songcontainer}>
-                    <View style={styles.song} />
-                    <Text style={styles.songtext}>Song</Text>
-                </View>
-                <View style={styles.albumcontainer}>
-                    <View style={styles.album} />
-                    <Text style={styles.albumtext}>Album</Text>
-                </View>
-                <View style={styles.songcontainer}>
-                    <View style={styles.song} />
-                    <Text style={styles.songtext}>Song</Text>
-                </View>
-                <View style={styles.albumcontainer}>
-                    <View style={styles.album} />
-                    <Text style={styles.albumtext}>Album</Text>
-                </View>
-                <View style={styles.songcontainer}>
-                    <View style={styles.song} />
-                    <Text style={styles.songtext}>Song</Text>
-                </View>
-                <View style={styles.albumcontainer}>
-                    <View style={styles.album} />
-                    <Text style={styles.albumtext}>Album</Text>
-                </View>
-                <View style={styles.songcontainer}>
-                    <View style={styles.song} />
-                    <Text style={styles.songtext}>Song</Text>
-                </View>
+                <View style={styles.container}>
+                    <View style={styles.albumimage}></View>
+                    <Text style={styles.text}>Album</Text>
                 </View>
             </View>
-            </ScrollView>
-
-            <Text style = {styles.headers}>
-                    Top Artists
-            </Text>
-
-            <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator = {false}
-                contentContainerStyle = {styles.artists}>
-                    <View style = {styles.artistcontainer}>
-                        <View style = {styles.artistpicture}></View>
-                        <Text style = {styles.artisttext}>
-                            Artist
-                        </Text>
-                    </View>
-                    <View style = {styles.artistcontainer}>
-                        <View style = {styles.artistpicture}></View>
-                        <Text style = {styles.artisttext}>
-                            Artist
-                        </Text>
-                    </View>
-                    <View style = {styles.artistcontainer}>
-                        <View style = {styles.artistpicture}></View>
-                        <Text style = {styles.artisttext}>
-                            Artist
-                        </Text>
-                    </View>
-                    <View style = {styles.artistcontainer}>
-                        <View style = {styles.artistpicture}></View>
-                        <Text style = {styles.artisttext}>
-                            Artist
-                        </Text>
-                    </View>
-                    <View style = {styles.artistcontainer}>
-                        <View style = {styles.artistpicture}></View>
-                        <Text style = {styles.artisttext}>
-                            Artist
-                        </Text>
-                    </View>
-                    <View style = {styles.artistcontainer}>
-                        <View style = {styles.artistpicture}></View>
-                        <Text style = {styles.artisttext}>
-                            Artist
-                        </Text>
-                    </View>
-                    <View style = {styles.artistcontainer}>
-                        <View style = {styles.artistpicture}></View>
-                        <Text style = {styles.artisttext}>
-                            Artist
-                        </Text>
-                    </View>
-                    <View style = {styles.artistcontainer}>
-                        <View style = {styles.artistpicture}></View>
-                        <Text style = {styles.artisttext}>
-                            Artist
-                        </Text>
-                    </View>
-            </ScrollView>
+        </ScrollView>
+        </ScrollView>
     </ScrollView>
 </LinearGradient>
         
@@ -348,14 +270,11 @@ export default function DiscoverScreen() {
 const styles = StyleSheet.create({
     header: {
         flexDirection: 'row',
-        justifyContent: 'space-around',
+        justifyContent: 'space-between',
+        marginHorizontal: 5,
         alignItems: 'center',
-        marginTop: 40,
-    },
-    
-    image: {
-        width: 50,
-        height: 50,
+        marginTop: 50,
+        marginBottom: 10,
     },
 
     headertext: {
@@ -364,32 +283,8 @@ const styles = StyleSheet.create({
         fontFamily: 'InstrumentSerif-Regular',
     },
 
-    users: {
-        alignItems: 'center',
-    },
-
-    people: {
-        alignItems: 'center',
-    },
-
-    usersimage: {
-        borderRadius: 100,
-        backgroundColor: 'white',
-        width: 100,
-        height: 100,
-        marginHorizontal: 5,
-    },
-
-    userstext: {
-        color: 'white',
-        fontFamily: 'Inter-VariableFont',
-        fontSize: 12,
-    },
-
-    playlists: {
+    userandsearch: {
         flexDirection: 'row',
-        marginLeft: 5,
-        marginBottom: 20,
     },
 
     headers: {
@@ -400,96 +295,54 @@ const styles = StyleSheet.create({
         fontSize: 35,
         fontFamily: 'InstrumentSerif-Regular',
     },
+    
+    image: {
+        width: 50,
+        height: 50,
+    },
 
-    playlist: {
+    container: {
         alignItems: 'center',
     },
 
-    playlistplaceholder: {
-        width: 100,
-        height: 130,
-        backgroundColor: 'white',
-        borderRadius: 15,
-        marginHorizontal: 5,
-    },
-
-    playlisttext: {
-        color: 'white',
-        fontFamily: 'Inter-VariableFont',
-        fontSize: 12,
-        marginTop: 8,
-    },
-
-    genres: {
-        flexDirection: 'row',
+    Hscroll: {
         marginLeft: 5,
     },
 
-    genrePill: {
+    usersimage: {
+        borderRadius: 100,
+        backgroundColor: 'white',
+        width: 100,
+        height: 100,
+        marginHorizontal: 5,
+    },
+
+    text: {
+        color: 'white',
+        fontFamily: 'Inter-VariableFont',
+        fontSize: 12,
+        marginTop: 4,
+        opacity: 0.7,
+    },
+
+    genre: {
         width: 75,
         height: 40,
         backgroundColor: '#9B65E2',
         borderRadius: 50,
-        marginHorizontal: 3,
+        marginHorizontal: 5,
         justifyContent: 'center',
         alignItems: 'center',
+        marginTop: 20,
     },
 
-    genreText: {
+    genretext: {
         color: 'white',
         fontFamily: 'Inter-VariableFont',
         fontSize: 12,
     },
 
-    hits: {
-        marginLeft: 5,
-    },
-
-    songcontainer: {
-        alignItems: 'center',
-    },
-
-    albumcontainer: {
-        alignItems: 'center',
-    },
-
-    song: {
-        width: 75,
-        height: 75,
-        backgroundColor: 'white',
-        borderRadius: 15,
-        marginHorizontal: 5,
-    },
-
-    album: {
-        width: 100,
-        height: 75,
-        backgroundColor: 'white',
-        borderRadius: 15,
-        marginHorizontal: 5,
-    },
-
-    songtext: {
-        color: 'white',
-        fontFamily: 'Inter-VariableFont',
-        fontSize: 12,
-        marginTop: 8,
-    },
-
-    albumtext: {
-        color: 'white',
-        fontFamily: 'Inter-VariableFont',
-        fontSize: 12,
-        marginTop: 8,
-    },
-
-    artistcontainer: {
-        alignItems: 'center',
-        marginBottom: 30,
-        marginLeft: 5,
-    },
-
-    artistpicture: {
+    artistimage: {
         backgroundColor: 'white',
         borderRadius: 100,
         width: 125,
@@ -497,10 +350,32 @@ const styles = StyleSheet.create({
         marginHorizontal: 5,
     },
 
-    artisttext: {
-        color: 'white',
-        fontFamily: 'Inter-VariableFont',
-        fontSize: 12,
-        marginTop: 8,
+    playlistimage: {
+        width: 100,
+        height: 100,
+        backgroundColor: 'white',
+        borderRadius: 15,
+        marginHorizontal: 5,
+    },
+
+    songimage: {
+        width: 75,
+        height: 75,
+        backgroundColor: 'white',
+        borderRadius: 15,
+        marginHorizontal: 5,
+    },
+
+    albumimage: {
+        width: 90,
+        height: 120,
+        backgroundColor: 'white',
+        borderRadius: 15,
+        marginHorizontal: 5,
+    },
+
+    footer: {
+        flexDirection: 'row',
+        marginBottom: 100,
     },
 });
