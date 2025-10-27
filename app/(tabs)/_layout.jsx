@@ -1,6 +1,6 @@
 import { Tabs, useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, TouchableOpacity, View } from 'react-native';
 import { IconSymbol } from '../../components/ui/icon-symbol.jsx';
 import { Colors } from '../../constants/Colors.js';
 import { useAuth } from '../../hooks/useAuth';
@@ -38,14 +38,15 @@ export default function TabLayout() {
                     backgroundColor: 'rgba(255, 255, 255, 0.05)',
                     elevation: 0,
                     shadowOpacity: 0,
-                    position: 'absolute',
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    backdropFilter: 'blur(20px)',
+                    height: 80,
+                    paddingBottom: 20,
+                    paddingTop: 10,
                     borderTopColor: 'rgba(255, 255, 255, 0.2)',
                     borderTopWidth: 1,
                 },
+                tabBarButton: (props) => (
+                    <TouchableOpacity {...props} activeOpacity={0.7} />
+                ),
                 headerShown: false,
             }}
         >

@@ -1,11 +1,14 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { useRouter } from 'expo-router';
+import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../../constants/Colors.js';
+import { createUserProfile } from '../../services/firestoreService';
 import { auth } from '../../utils/firebase.js';
 
 export default function SignUpScreen() {
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -26,8 +29,26 @@ export default function SignUpScreen() {
 
     setLoading(true);
     try {
-      await createUserWithEmailAndPassword(auth, email, password);
-      // Navigation will happen automatically via auth state change
+      // Create user account
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const user = userCredential.user;
+      
+      // Update Firebase Auth display name
+      await updateProfile(user, {
+        displayName: email.split('@')[0], // Use part before @ as default display name
+      });
+      
+      // Create user profile in Firestore
+      await createUserProfile(user.uid, {
+        displayName: email.split('@')[0],
+        email: email,
+        photoURL: null,
+        favoriteGenre: null,
+        campus: null,
+      });
+      
+      // Navigate to music linking page after successful signup
+      router.push('/(auth)/music-linking');
     } catch (error) {
       Alert.alert('Sign Up Error', error.message);
     } finally {
