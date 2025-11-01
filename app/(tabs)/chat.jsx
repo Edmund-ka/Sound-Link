@@ -45,7 +45,7 @@ export default function ChatScreen() {
                 </TouchableOpacity>
             </View>
             
-            <ScrollView style={styles.chatList} showsVerticalScrollIndicator={false}>
+            <ScrollView style={styles.chatList} contentContainerStyle={{ paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
                 {activeTab === 'friends' ? (
                     // Friends Tab Content
                     <View style={styles.section}>

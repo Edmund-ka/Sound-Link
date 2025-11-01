@@ -8,7 +8,7 @@ export default function DiscoverScreen() {
 <LinearGradient
         colors={Colors.gradient.primary}
         style={styles.container}>
-    <ScrollView showsVerticalScrollIndicator={false}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 110 }}>
 
             <View style = {styles.header}>
                 <Image source = {require("../../assets/images/discover/profileicon-removebg-preview.png")} 
@@ -346,6 +346,9 @@ export default function DiscoverScreen() {
 }
 
 const styles = StyleSheet.create({
+    container: {
+        flex: 1,
+    },
     header: {
         flexDirection: 'row',
         justifyContent: 'space-around',

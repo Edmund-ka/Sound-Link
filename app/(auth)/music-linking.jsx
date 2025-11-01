@@ -5,14 +5,7 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../../constants/Colors.js';
-import { storeSpotifyTokens } from '../../services/authService';
-import { linkSpotifyAccount, updateMusicProfile } from '../../services/firestoreService';
-import {
-  extractGenres,
-  fetchSpotifyUserProfile,
-  fetchTopArtists,
-  fetchTopTracks
-} from '../../services/spotifyService';
+import { exchangeCodeAndSetup, waitForHomeSnapshot } from '../../services/spotifyLinkingService';
 import { auth } from '../../utils/firebase.js';
 
 export default function MusicLinkingScreen() {
@@ -20,9 +13,22 @@ export default function MusicLinkingScreen() {
   const [spotifyLoading, setSpotifyLoading] = useState(false);
   const [hasExchanged, setHasExchanged] = useState(false);
   
-  // Get the redirect URI to display it
-  // Use the Expo proxy HTTPS URL for development
-  const redirectUri = 'exp://10.0.0.194:8082';
+  // Use the most compatible redirect URI for Expo
+  // For development with Expo Go, we need to use the generated redirect URI
+  const redirectUri = AuthSession.makeRedirectUri({
+    scheme: 'soundlink',
+    useProxy: true, // Use Expo's proxy to avoid IP address changes
+  });
+
+  // Log the redirect URI for debugging
+  React.useEffect(() => {
+    console.log('===========================================');
+    console.log('SPOTIFY REDIRECT URI:', redirectUri);
+    console.log('===========================================');
+    console.log('Add this EXACT URI to your Spotify Dashboard:');
+    console.log(redirectUri);
+    console.log('===========================================');
+  }, [redirectUri]);
 
   const CLIENT_ID = process.env.EXPO_PUBLIC_SPOTIFY_CLIENT_ID;
   
@@ -53,86 +59,59 @@ export default function MusicLinkingScreen() {
     discovery
   );
 
-  const handleSpotifyTokenExchange = React.useCallback(async (code) => {
+  const handleSpotifyTokenExchange = React.useCallback(async (code, codeVerifier) => {
     try {
       console.log('Authorization code received:', code);
-      console.log('Request:', request);
+      console.log('Code verifier available:', !!codeVerifier);
       
-      // Exchange code for access token using expo-auth-session with PKCE
-      const tokenResult = await AuthSession.exchangeCodeAsync(
-        {
-          clientId: CLIENT_ID,
-          code: code,
-          redirectUri: redirectUri,
-          extraParams: {
-            code_verifier: request?.codeVerifier, // Add the code verifier for PKCE
-          },
-        },
-        discovery
-      );
-
-      if (tokenResult.accessToken) {
-        console.log('Access token received');
-        
-        
-        // Store tokens securely in AsyncStorage
-        const spotifyUser = await fetchSpotifyUserProfile(tokenResult.accessToken);
-      
-        
-        await storeSpotifyTokens(
-          tokenResult.accessToken,
-          tokenResult.refreshToken,
-          tokenResult.expiresIn,
-          spotifyUser.id
-        );
-        
-        // Store Spotify connection in Firestore
-        const currentUser = auth.currentUser;
-        if (currentUser) {
-          // Link Spotify account to user profile
-          await linkSpotifyAccount(currentUser.uid, {
-            spotifyUserId: spotifyUser.id,
-            scopes: tokenResult.scope?.split(' ') || [],
-            expiresIn: tokenResult.expiresIn,
-          });
-          
-          // Fetch and store music profile (top artists, tracks, genres)
-          try {
-            const [topArtists, topTracks] = await Promise.all([
-              fetchTopArtists(tokenResult.accessToken, 'medium_term', 50),
-              fetchTopTracks(tokenResult.accessToken, 'medium_term', 50),
-            ]);
-            
-            const genres = extractGenres(topArtists);
-            
-            await updateMusicProfile(currentUser.uid, {
-              topArtists: topArtists.slice(0, 20), // Store top 20
-              topTracks: topTracks.slice(0, 20), // Store top 20
-              genres: genres,
-            });
-            
-            console.log('Music profile synced successfully');
-          } catch (musicError) {
-            console.error('Error syncing music profile:', musicError);
-            // Don't block the flow if music sync fails
-          }
-        }
-        
-        Alert.alert('Success', 'Successfully connected to Spotify!');
-        
-        // Navigate to home page after successful connection
-        router.push('/(tabs)/');
-      } else {
-        console.error('Token exchange failed:', tokenResult);
-        Alert.alert('Error', 'Failed to get access token');
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        Alert.alert('Error', 'User not authenticated');
+        setSpotifyLoading(false);
+        return;
       }
+
+      console.log('Setting up Spotify data via Cloud Function...');
+      console.log('User UID:', currentUser.uid);
+      console.log('Redirect URI:', redirectUri);
+      console.log('Functions Base URL:', process.env.EXPO_PUBLIC_FUNCTIONS_BASE_URL);
+      
+      // Call Cloud Function to exchange code and fetch initial data
+      await exchangeCodeAndSetup({ 
+        uid: currentUser.uid, 
+        code, 
+        redirectUri,
+        codeVerifier // Send the code_verifier for PKCE
+      });
+      
+      console.log('Waiting for Firestore snapshot...');
+      
+      // Wait for Firestore to have the homeSnapshot ready
+      const userDoc = await waitForHomeSnapshot({ uid: currentUser.uid, timeoutMs: 15000 });
+      
+      console.log('Spotify setup complete!', userDoc);
+      Alert.alert('Success', 'Successfully connected to Spotify!');
+      
+      // Navigate to home page after successful connection
+      router.push('/(tabs)/');
     } catch (error) {
-      console.error('Token exchange error:', error);
-      Alert.alert('Error', `Failed to exchange token: ${error.message}`);
+      console.error('Spotify setup error:', error);
+      console.error('Error message:', error.message);
+      console.error('Error stack:', error.stack);
+      
+      // Show detailed error
+      const errorMsg = error.message || 'Unknown error';
+      const funcUrl = process.env.EXPO_PUBLIC_FUNCTIONS_BASE_URL || 'NOT SET';
+      
+      Alert.alert(
+        'Setup Error', 
+        `Error: ${errorMsg}\n\nFunctions URL: ${funcUrl}\n\nUID: ${auth.currentUser?.uid || 'none'}`,
+        [{ text: 'OK' }]
+      );
     } finally {
       setSpotifyLoading(false);
     }
-  }, [redirectUri, CLIENT_ID, discovery, request, router]);
+  }, [router, redirectUri]);
 
   // Handle the auth response
   React.useEffect(() => {
@@ -140,7 +119,9 @@ export default function MusicLinkingScreen() {
     
     if (response?.type === 'success') {
       setHasExchanged(true);
-      handleSpotifyTokenExchange(response.params.code);
+      // Extract the code_verifier from the request for PKCE
+      const codeVerifier = request?.codeVerifier;
+      handleSpotifyTokenExchange(response.params.code, codeVerifier);
     } else if (response?.type === 'error') {
       Alert.alert('Error', 'Authentication failed');
       setSpotifyLoading(false);
@@ -148,7 +129,7 @@ export default function MusicLinkingScreen() {
       Alert.alert('Cancelled', 'Spotify authentication was cancelled');
       setSpotifyLoading(false);
     }
-  }, [response, handleSpotifyTokenExchange, hasExchanged]);
+  }, [response, request, handleSpotifyTokenExchange, hasExchanged]);
 
   const handleSpotifyConnect = async () => {
     setSpotifyLoading(true);
@@ -160,8 +141,19 @@ export default function MusicLinkingScreen() {
         return;
       }
       
-      console.log('Starting Spotify authentication...');
-      await promptAsync();
+      // Show redirect URI to user
+      Alert.alert(
+        'Redirect URI',
+        `Add this to Spotify Dashboard:\n\n${redirectUri}`,
+        [
+          { text: 'Cancel', style: 'cancel', onPress: () => setSpotifyLoading(false) },
+          { text: 'Continue', onPress: async () => {
+            console.log('Starting Spotify authentication...');
+            console.log('Redirect URI:', redirectUri);
+            await promptAsync();
+          }}
+        ]
+      );
     } catch (error) {
       console.error('Spotify auth error:', error);
       Alert.alert('Error', `Failed to connect to Spotify: ${error.message}`);

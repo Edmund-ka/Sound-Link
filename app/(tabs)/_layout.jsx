@@ -1,6 +1,8 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { BlurView } from 'expo-blur';
 import { Tabs, useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
-import { ActivityIndicator, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Platform, TouchableOpacity, View } from 'react-native';
 import { IconSymbol } from '../../components/ui/icon-symbol.jsx';
 import { Colors } from '../../constants/Colors.js';
 import { useAuth } from '../../hooks/useAuth';
@@ -29,27 +31,71 @@ export default function TabLayout() {
         <Tabs
             screenOptions={{
                 tabBarActiveTintColor: Colors.secondary,
-                tabBarInactiveTintColor: 'rgba(255, 255, 255, 0.8)',
+                tabBarInactiveTintColor: 'rgba(255, 255, 255, 0.6)',
                 tabBarLabelStyle: {
-                    fontWeight: 'bold',
-                    fontSize: 12,
+                fontWeight: '600',
+                fontSize: 12,
+                marginTop: 2,
+                textShadowColor: 'rgba(0, 0, 0, 0.3)',
+                textShadowOffset: { width: 0, height: 1 },
+                textShadowRadius: 2,
                 },
                 tabBarStyle: {
-                    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-                    elevation: 0,
-                    shadowOpacity: 0,
-                    height: 80,
-                    paddingBottom: 20,
-                    paddingTop: 10,
-                    borderTopColor: 'rgba(255, 255, 255, 0.2)',
-                    borderTopWidth: 1,
+                position: 'absolute',
+                bottom: 20,
+                left: 20,
+                right: 20,
+                height: 75,
+                borderRadius: 40,
+                backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                borderWidth: 0,
+                borderColor: 'rgba(255, 255, 255, 0.2)',
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 8 },
+                shadowOpacity: 0.35,
+                shadowRadius: 16,
+                marginHorizontal: 15,
+                elevation: 8,
+                overflow: 'hidden',
+                paddingBottom: Platform.OS === 'ios' ? 20 : 10,
+                paddingTop: 10,
                 },
+                tabBarBackground: () =>
+                Platform.OS === 'ios' ? (
+                    <BlurView
+                    intensity={90}
+                    tint="dark"
+                    style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        borderRadius: 40,
+                        overflow: 'hidden',
+                    }}
+                    />
+                ) : (
+                    <View
+                    style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        backgroundColor: 'rgba(25, 25, 35, 0.85)',
+                        borderRadius: 40,
+                    }}
+                    />
+                ),
                 tabBarButton: (props) => (
-                    <TouchableOpacity {...props} activeOpacity={0.7} />
+                    <TouchableOpacity {...props} activeOpacity={0.8}>
+                        {props.children}
+                    </TouchableOpacity>
                 ),
                 headerShown: false,
             }}
-        >
+            >
             <Tabs.Screen
                 name="index"
                 options={{
@@ -68,11 +114,7 @@ export default function TabLayout() {
                 options={{
                     title: 'Discover',
                     tabBarIcon: ({ color }) => (
-                        <IconSymbol
-                            size={30}
-                            name="magnifyingglass"
-                            color={color}
-                        />
+                        <Ionicons name="search" size={30} color={color} />
                     ),
                 }}
             />
@@ -81,11 +123,7 @@ export default function TabLayout() {
                 options={{
                     title: 'Chat',
                     tabBarIcon: ({ color }) => (
-                        <IconSymbol
-                            size={30}
-                            name="message.fill"
-                            color={color}
-                        />
+                        <Ionicons name="chatbubbles-outline" size={30} color={color} />
                     ),
                 }}
             />
