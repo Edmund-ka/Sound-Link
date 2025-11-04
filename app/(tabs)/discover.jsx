@@ -17,8 +17,10 @@ export default function DiscoverScreen() {
     };
 
     return (
-<LinearGradient colors={Colors.gradient.primary} style={styles.container}>
-    <ScrollView showsVerticalScrollIndicator={false}>
+        <LinearGradient
+            colors={Colors.gradient.primary}
+            style={styles.container}>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 110 }}>
 
         {/* Discover, Search, and Profile */}
         <View style = {styles.header}>
@@ -341,6 +343,9 @@ export default function DiscoverScreen() {
 }
 
 const styles = StyleSheet.create({
+    container: {
+        flex: 1,
+    },
     header: {
         flexDirection: 'row',
         justifyContent: 'space-between',
