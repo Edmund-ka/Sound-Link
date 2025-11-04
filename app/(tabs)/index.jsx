@@ -3,6 +3,7 @@ import { Link } from 'expo-router';
 import { doc, onSnapshot } from 'firebase/firestore';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import ProfileSetupOverlay from '../../components/ProfileSetupOverlay';
 import { Colors } from '../../constants/Colors.js';
 import { auth, db } from '../../utils/firebase.js';
 
@@ -10,6 +11,8 @@ export default function HomeScreen() {
     const [homeSnapshot, setHomeSnapshot] = useState(null);
     const [loading, setLoading] = useState(true);
     const [user, setUser] = useState(null);
+    const [userData, setUserData] = useState(null);
+    const [showProfileSetup, setShowProfileSetup] = useState(false);
 
     useEffect(() => {
         // Listen to auth state
@@ -30,9 +33,17 @@ export default function HomeScreen() {
         const userRef = doc(db, 'users', user.uid);
         const unsubscribe = onSnapshot(userRef, (snap) => {
             const data = snap.data();
+            setUserData(data);
+            
             if (data?.homeSnapshot) {
                 setHomeSnapshot(data.homeSnapshot);
             }
+            
+            // Check if profile setup is needed
+            if (data && !data.profileSetupCompleted) {
+                setShowProfileSetup(true);
+            }
+            
             setLoading(false);
         }, (error) => {
             console.error('Error fetching home snapshot:', error);
@@ -41,6 +52,10 @@ export default function HomeScreen() {
 
         return () => unsubscribe();
     }, [user]);
+
+    const handleProfileSetupComplete = () => {
+        setShowProfileSetup(false);
+    };
 
     if (loading) {
         return (
@@ -119,6 +134,16 @@ export default function HomeScreen() {
                     </>
                 )}
             </ScrollView>
+
+            {/* Profile Setup Overlay */}
+            {user && (
+                <ProfileSetupOverlay
+                    visible={showProfileSetup}
+                    onComplete={handleProfileSetupComplete}
+                    userId={user.uid}
+                    spotifyGenres={userData?.spotifyGenres || []}
+                />
+            )}
         </LinearGradient>
     );
 }

@@ -45,6 +45,11 @@ export default function SignUpScreen() {
         photoURL: null,
         favoriteGenre: null,
         campus: null,
+        profileSetupCompleted: false,
+        profileSetupSkipped: false,
+        profilePicture: null,
+        favoriteGenres: [],
+        spotifyGenres: [],
       });
       
       // Navigate to music linking page after successful signup

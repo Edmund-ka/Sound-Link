@@ -304,3 +304,66 @@ export const getUserChats = async (uid) => {
     throw error;
   }
 };
+
+/**
+ * Complete user profile setup
+ * @param {string} uid - User ID
+ * @param {Object} profileData - Profile setup data
+ * @param {string} profileData.profilePicture - Profile picture URL (optional)
+ * @param {string[]} profileData.favoriteGenres - Selected favorite genres
+ */
+export const completeProfileSetup = async (uid, profileData) => {
+  try {
+    const userRef = doc(db, 'users', uid);
+    await updateDoc(userRef, {
+      profileSetupCompleted: true,
+      profilePicture: profileData.profilePicture || null,
+      favoriteGenres: profileData.favoriteGenres || [],
+      profileSetupCompletedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    console.log('Profile setup completed:', uid);
+  } catch (error) {
+    console.error('Error completing profile setup:', error);
+    throw error;
+  }
+};
+
+/**
+ * Skip profile setup
+ * @param {string} uid - User ID
+ */
+export const skipProfileSetup = async (uid) => {
+  try {
+    const userRef = doc(db, 'users', uid);
+    await updateDoc(userRef, {
+      profileSetupCompleted: true,
+      profileSetupSkipped: true,
+      profileSetupSkippedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    console.log('Profile setup skipped:', uid);
+  } catch (error) {
+    console.error('Error skipping profile setup:', error);
+    throw error;
+  }
+};
+
+/**
+ * Update user profile picture
+ * @param {string} uid - User ID
+ * @param {string} pictureUrl - Profile picture URL
+ */
+export const updateProfilePicture = async (uid, pictureUrl) => {
+  try {
+    const userRef = doc(db, 'users', uid);
+    await updateDoc(userRef, {
+      profilePicture: pictureUrl,
+      updatedAt: serverTimestamp(),
+    });
+    console.log('Profile picture updated:', uid);
+  } catch (error) {
+    console.error('Error updating profile picture:', error);
+    throw error;
+  }
+};

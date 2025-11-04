@@ -82,6 +82,8 @@ exports.exchangeAndSetup = functions.https.onRequest(async (req, res) => {
     // Optional preview fetches (short_term, small limits)
     let topArtists = [];
     let topTracks = [];
+    let spotifyGenres = [];
+    
     try {
       const topArtistsResp = await spotifyGet('https://api.spotify.com/v1/me/top/artists?limit=10&time_range=short_term', accessToken);
       topArtists = (topArtistsResp.items || []).map(a => ({
@@ -92,7 +94,17 @@ exports.exchangeAndSetup = functions.https.onRequest(async (req, res) => {
         popularity: a.popularity,
         externalUrls: a.external_urls,
       }));
+      
+      // Extract genres from top artists
+      const genreSet = new Set();
+      topArtists.forEach(artist => {
+        if (artist.genres && Array.isArray(artist.genres)) {
+          artist.genres.forEach(genre => genreSet.add(genre));
+        }
+      });
+      spotifyGenres = Array.from(genreSet);
     } catch (_) {}
+    
     try {
       const topTracksResp = await spotifyGet('https://api.spotify.com/v1/me/top/tracks?limit=10&time_range=short_term', accessToken);
       topTracks = (topTracksResp.items || []).map(t => ({
@@ -131,6 +143,7 @@ exports.exchangeAndSetup = functions.https.onRequest(async (req, res) => {
           product: me.product || null,
           followersTotal: me.followers ? me.followers.total : null,
         },
+        spotifyGenres: spotifyGenres,
         homeSnapshot: {
           topArtists,
           topTracks,
