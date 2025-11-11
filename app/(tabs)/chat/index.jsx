@@ -1,12 +1,61 @@
 import AntDesign from '@expo/vector-icons/AntDesign';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { IconSymbol } from '../../components/ui/icon-symbol.jsx';
-import { Colors } from '../../constants/Colors.js';
+import React, { useRef, useState } from 'react';
+import { Animated, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { IconSymbol } from '../../../components/ui/icon-symbol.jsx';
+import { Colors } from '../../../constants/Colors.js';
+import { useRouter } from 'expo-router';
 
 export default function ChatScreen() {
     const [activeTab, setActiveTab] = useState('friends');
+    const [searchExpanded, setSearchExpanded] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const searchInputRef = useRef(null);
+    const searchHeight = useRef(new Animated.Value(0)).current;
+    const router = useRouter();
+
+    const toggleSearch = () => {
+        if (searchExpanded) {
+            // Close search
+            setSearchQuery('');
+            Animated.timing(searchHeight, {
+                toValue: 0,
+                duration: 300,
+                useNativeDriver: false,
+            }).start(() => {
+                setSearchExpanded(false);
+            });
+        } else {
+            // Open search
+            setSearchExpanded(true);
+            Animated.timing(searchHeight, {
+                toValue: 60,
+                duration: 300,
+                useNativeDriver: false,
+            }).start(() => {
+                searchInputRef.current?.focus();
+            });
+        }
+    };
+
+    const collapseSearch = () => {
+        setSearchQuery('');
+        Animated.timing(searchHeight, {
+            toValue: 0,
+            duration: 300,
+            useNativeDriver: false,
+        }).start(() => {
+            setSearchExpanded(false);
+        });
+    };
+
+    const handleChatPress = (chatId, chatName, chatAvatar) => {
+        router.push({
+            pathname: '/(tabs)/chat/[id]',
+            params: { id: chatId, name: chatName, avatar: chatAvatar }
+        });
+    };
 
     return (
         <LinearGradient
@@ -16,14 +65,42 @@ export default function ChatScreen() {
             <View style={styles.header}>
                 <Text style={styles.headerTitle}>Messages</Text>
                 <View style={styles.headerIcons}>
-                    <TouchableOpacity style={styles.headerIcon}>
+                    <TouchableOpacity 
+                        style={[styles.headerIcon, searchExpanded && styles.headerIconActive]} 
+                        onPress={toggleSearch}
+                    >
                         <IconSymbol name="magnifyingglass" size={24} color="white" />
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.headerIcon}>
-                    <AntDesign name="plus" size={20} color="white" />
+                        <AntDesign name="plus" size={20} color="white" />
                     </TouchableOpacity>
                 </View>
             </View>
+
+            {/* Search Bar - Appears below header when expanded */}
+            <Animated.View style={[styles.searchBarContainer, { height: searchHeight, opacity: searchHeight.interpolate({ inputRange: [0, 60], outputRange: [0, 1] }) }]}>
+                <View style={styles.searchInputContainer}>
+                    <IconSymbol name="magnifyingglass" size={20} color="rgba(255, 255, 255, 0.6)" />
+                    <TextInput
+                        ref={searchInputRef}
+                        style={styles.searchInput}
+                        placeholder="Search messages..."
+                        placeholderTextColor="rgba(255, 255, 255, 0.5)"
+                        value={searchQuery}
+                        onChangeText={setSearchQuery}
+                        returnKeyType="search"
+                        editable={searchExpanded}
+                        pointerEvents={searchExpanded ? 'auto' : 'none'}
+                    />
+                    <TouchableOpacity 
+                        onPress={collapseSearch} 
+                        style={styles.closeButton}
+                        disabled={!searchExpanded}
+                    >
+                        <Ionicons name="close" size={20} color="white" />
+                    </TouchableOpacity>
+                </View>
+            </Animated.View>
 
             {/* Toggle Tabs */}
             <View style={styles.tabContainer}>
@@ -49,7 +126,7 @@ export default function ChatScreen() {
                 {activeTab === 'friends' ? (
                     // Friends Tab Content
                     <View style={styles.section}>
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('john-doe', 'John Doe', 'JD')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>JD</Text>
                             </View>
@@ -65,7 +142,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('sarah-music', 'Sarah Music', 'SM')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>SM</Text>
                             </View>
@@ -78,7 +155,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('mike-johnson', 'Mike Johnson', 'MJ')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>MJ</Text>
                             </View>
@@ -91,7 +168,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('alex-lee', 'Alex Lee', 'AL')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>AL</Text>
                             </View>
@@ -107,7 +184,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('emma-wilson', 'Emma Wilson', 'EM')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>EM</Text>
                             </View>
@@ -120,7 +197,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('david-johnson', 'David Johnson', 'DJ')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>DJ</Text>
                             </View>
@@ -136,7 +213,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('lisa-chen', 'Lisa Chen', 'LS')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>LS</Text>
                             </View>
@@ -149,7 +226,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('ryan-taylor', 'Ryan Taylor', 'RT')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>RT</Text>
                             </View>
@@ -162,7 +239,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('kate-martinez', 'Kate Martinez', 'KM')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>KM</Text>
                             </View>
@@ -181,7 +258,7 @@ export default function ChatScreen() {
                 ) : (
                     // Group Chats Tab Content
                     <View style={styles.section}>
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('indie-music-lovers', 'Indie Music Lovers', '🎵')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎵</Text>
                             </View>
@@ -197,7 +274,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('rock-roll-crew', 'Rock & Roll Crew', '🎸')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎸</Text>
                             </View>
@@ -210,7 +287,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('hip-hop-heads', 'Hip Hop Heads', '🎤')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎤</Text>
                             </View>
@@ -226,7 +303,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('jazz-enthusiasts', 'Jazz Enthusiasts', '🎹')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎹</Text>
                             </View>
@@ -239,7 +316,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('electronic-music-fans', 'Electronic Music Fans', '🎧')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎧</Text>
                             </View>
@@ -255,7 +332,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('blues-soul', 'Blues & Soul', '🎺')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎺</Text>
                             </View>
@@ -268,7 +345,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('classical-music-society', 'Classical Music Society', '🎻')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎻</Text>
                             </View>
@@ -284,7 +361,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('drum-circle', 'Drum Circle', '🥁')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🥁</Text>
                             </View>
@@ -297,7 +374,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('acoustic-sessions', 'Acoustic Sessions', '🎤')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎤</Text>
                             </View>
@@ -310,7 +387,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('music-producers', 'Music Producers', '🎵')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎵</Text>
                             </View>
@@ -345,7 +422,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     headerTitle: {
-        fontSize: 28,
+        fontSize: 30,
         fontWeight: 'bold',
         color: 'white',
         fontFamily: 'InstrumentSerif-Regular',
@@ -353,6 +430,7 @@ const styles = StyleSheet.create({
     headerIcons: {
         flexDirection: 'row',
         gap: 15,
+        alignItems: 'center',
     },
     headerIcon: {
         width: 40,
@@ -362,6 +440,34 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
     },
+    headerIconActive: {
+        backgroundColor: Colors.secondary,
+    },
+    searchBarContainer: {
+        paddingHorizontal: 20,
+        marginBottom: 10,
+        overflow: 'hidden',
+    },
+    searchInputContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        borderRadius: 25,
+        paddingHorizontal: 15,
+        paddingVertical: 15,
+        gap: 10,
+        marginTop: 0,
+    },
+    searchInput: {
+        flex: 1,
+        color: 'white',
+        fontSize: 16,
+        fontFamily: 'Inter-VariableFont',
+        paddingVertical: 0,
+    },
+    closeButton: {
+        padding: 2,
+    },
     plusText: {
         color: 'white',
         fontSize: 24,
@@ -370,7 +476,7 @@ const styles = StyleSheet.create({
     tabContainer: {
         flexDirection: 'row',
         marginHorizontal: 20,
-        marginBottom: 20,
+        marginBottom: 15,
         borderRadius: 25,
         padding: 2,
         gap: 10,
@@ -477,3 +583,4 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
     },
 });
+
