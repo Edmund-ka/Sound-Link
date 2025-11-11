@@ -1,11 +1,18 @@
+import AntDesign from '@expo/vector-icons/AntDesign';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { LinearGradient } from 'expo-linear-gradient';
-import React from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '../../constants/Colors.js';
 import { useAuth } from '../../hooks/useAuth';
+import { useNavigation } from '@react-navigation/native';
 
-export default function ProfileScreen() {
+export default function Profile(){
+    const profileImage = null;
+
     const { user, signOut } = useAuth();
+
+    const navigation = useNavigation();
 
     const handleSignOut = async () => {
         try {
@@ -15,88 +22,153 @@ export default function ProfileScreen() {
         }
     };
 
-    return (
+    return(
+        
         <LinearGradient colors={Colors.gradient.primary} style={styles.container}>
-            <View style={styles.content}>
-                <Text style={[styles.title, styles.titleText]}>Profile</Text>
-                <Text style={styles.subtitle}>User Info</Text>
-                <Text style={styles.description}>
-                    Edit your info, see linked accounts, and log out
-                </Text>
-                
-                {user && (
-                    <View style={styles.userInfo}>
-                        <Text style={styles.userEmail}>{user.email}</Text>
-                        <Text style={styles.userId}>UID: {user.uid}</Text>
-                    </View>
-                )}
-                
-                <TouchableOpacity style={styles.signOutButton} onPress={handleSignOut}>
-                    <Text style={styles.signOutText}>Sign Out</Text>
+            <SafeAreaView edges={['top']} style={styles.safeArea}>
+
+              <View style={styles.header}>
+                  <Text style={styles.title}>Profile</Text>
+                     <TouchableOpacity activeOpacity={0.6}>
+                         <FontAwesome name="bell" size={24} color="white" />
+                     </TouchableOpacity>
+              </View>
+
+              <View style={styles.profileContainer}>
+                <TouchableOpacity activeOpacity={0.7} style={styles.profilePicWrapper}>
+                    {profileImage ? (
+                        <Image source={{ uri: profileImage }} style={styles.profilePic} />
+                    ) : (
+                        <View style={styles.placeholder}>
+                            <AntDesign name="camera" size={24} color="black" />
+                        </View>
+                    )}
                 </TouchableOpacity>
-            </View>
+              </View>
+
+              <View style={styles.optionsContainer}>
+                <TouchableOpacity style={styles.optionRow} onPress={() => navigation.navigate("EditProfile", { userId: user.uid })}>
+                    <AntDesign name="user" size={24} color="white" />
+                       <Text style={styles.optionText}>Edit Profile</Text>
+                           <AntDesign name="right" size={24} color="white"/>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.optionRow}>
+                    <AntDesign name="heart" size={24} color="white" />
+                       <Text style={styles.optionText}>Favorites & Likes</Text>
+                           <AntDesign name="right" size={24} color="white"/>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.optionRow}>
+                    <AntDesign name="setting" size={24} color="white" />
+                       <Text style={styles.optionText}>Settings</Text>
+                           <AntDesign name="right" size={24} color="white"/>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.optionRow}>
+                   <AntDesign name="link" size={24} color="white" />
+                      <Text style={styles.optionText}>Link Account</Text>
+                          <AntDesign name="right" size={24} color="white"/>
+                </TouchableOpacity>
+
+                
+              </View>
+
+              <View style={styles.logContainer}>
+                <TouchableOpacity style={styles.signOutButton} onPress={handleSignOut}  activeOpacity={0.8}>
+                      <Text style={styles.signOutText}>Sign Out</Text>
+                  </TouchableOpacity>
+              </View>
+
+             </SafeAreaView>
         </LinearGradient>
-    );
+    )
 }
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
     },
-    content: {
-        flex: 1,
+    safeArea: {
+        paddingHorizontal: 16,
+        paddingBottom: 8,
+      },
+    header:{
+        display: 'flex',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+
+    title: {
+        fontSize: 30,
+        fontWeight: 'bold',
+        textAlign: 'left',
+        color: 'white',
+        flex: 1,  
+    },
+    profileContainer: {
+        alignItems: 'center',
+        marginTop: 30, // space below header
+      },
+      profilePicWrapper: {
+        width: 200,
+        height: 200,
+        borderRadius: 140, // makes it perfectly circular
+        backgroundColor: 'rgba(255,255,255,0.1)',
+        borderWidth: 2,
+        borderColor: 'white',
+        overflow: 'hidden', // ensures image stays inside the circle
         justifyContent: 'center',
         alignItems: 'center',
-        padding: 20,
-    },
-    title: {
-        marginBottom: 8,
-    },
-    titleText: {
-        fontSize: 32,
-        fontWeight: 'bold',
-        lineHeight: 32,
-        color: 'white',
-    },
-    subtitle: {
-        marginBottom: 16,
-        opacity: 0.7,
-        color: 'white',
-    },
-    description: {
-        textAlign: 'center',
-        opacity: 0.6,
-        color: 'white',
-        marginBottom: 30,
-    },
-    userInfo: {
-        backgroundColor: 'rgba(255, 255, 255, 0.1)',
-        padding: 20,
-        borderRadius: 10,
-        marginBottom: 30,
+      },
+      profilePic: {
+        width: '100%',
+        height: '100%',
+      },
+      placeholder: {
+        justifyContent: 'center',
         alignItems: 'center',
-    },
-    userEmail: {
+        flex: 1,
+      },
+      optionsContainer: {
+        marginTop: 40,
+      },
+      optionRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        backgroundColor: 'rgba(255,255,255,0.05)',
+        borderRadius: 8,
+        paddingVertical: 14,
+        paddingHorizontal: 16,
+        marginVertical: 6,
+      },
+      optionText: {
+        flex: 1,
+        marginLeft: 12,
+        fontSize: 18,
         color: 'white',
-        fontSize: 16,
-        fontWeight: 'bold',
-        marginBottom: 5,
-    },
-    userId: {
-        color: 'rgba(255, 255, 255, 0.7)',
-        fontSize: 12,
-    },
-    signOutButton: {
+      },
+      logContainer: {
+        alignItems: 'center',
+        marginTop: 50,
+      },
+
+      signOutButton: {
         backgroundColor: 'rgba(255, 0, 0, 0.2)',
         paddingVertical: 12,
-        paddingHorizontal: 24,
+        paddingHorizontal: 35,
         borderRadius: 8,
         borderWidth: 1,
         borderColor: 'rgba(255, 0, 0, 0.5)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        alignSelf: 'center',
     },
     signOutText: {
         color: 'white',
         fontSize: 16,
         fontWeight: 'bold',
     },
-});
+})
