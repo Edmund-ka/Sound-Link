@@ -3,8 +3,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { IconSymbol } from '../../components/ui/icon-symbol.jsx';
-import { Colors } from '../../constants/Colors.js';
+import { IconSymbol } from '../../../components/ui/icon-symbol.jsx';
+import { Colors } from '../../../constants/Colors.js';
+import { useRouter } from 'expo-router';
 
 export default function ChatScreen() {
     const [activeTab, setActiveTab] = useState('friends');
@@ -12,6 +13,7 @@ export default function ChatScreen() {
     const [searchQuery, setSearchQuery] = useState('');
     const searchInputRef = useRef(null);
     const searchHeight = useRef(new Animated.Value(0)).current;
+    const router = useRouter();
 
     const toggleSearch = () => {
         if (searchExpanded) {
@@ -45,6 +47,13 @@ export default function ChatScreen() {
             useNativeDriver: false,
         }).start(() => {
             setSearchExpanded(false);
+        });
+    };
+
+    const handleChatPress = (chatId, chatName, chatAvatar) => {
+        router.push({
+            pathname: '/(tabs)/chat/[id]',
+            params: { id: chatId, name: chatName, avatar: chatAvatar }
         });
     };
 
@@ -117,7 +126,7 @@ export default function ChatScreen() {
                 {activeTab === 'friends' ? (
                     // Friends Tab Content
                     <View style={styles.section}>
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('john-doe', 'John Doe', 'JD')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>JD</Text>
                             </View>
@@ -133,7 +142,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('sarah-music', 'Sarah Music', 'SM')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>SM</Text>
                             </View>
@@ -146,7 +155,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('mike-johnson', 'Mike Johnson', 'MJ')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>MJ</Text>
                             </View>
@@ -159,7 +168,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('alex-lee', 'Alex Lee', 'AL')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>AL</Text>
                             </View>
@@ -175,7 +184,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('emma-wilson', 'Emma Wilson', 'EM')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>EM</Text>
                             </View>
@@ -188,7 +197,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('david-johnson', 'David Johnson', 'DJ')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>DJ</Text>
                             </View>
@@ -204,7 +213,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('lisa-chen', 'Lisa Chen', 'LS')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>LS</Text>
                             </View>
@@ -217,7 +226,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('ryan-taylor', 'Ryan Taylor', 'RT')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>RT</Text>
                             </View>
@@ -230,7 +239,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('kate-martinez', 'Kate Martinez', 'KM')}>
                             <View style={styles.avatar}>
                                 <Text style={styles.avatarText}>KM</Text>
                             </View>
@@ -249,7 +258,7 @@ export default function ChatScreen() {
                 ) : (
                     // Group Chats Tab Content
                     <View style={styles.section}>
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('indie-music-lovers', 'Indie Music Lovers', '🎵')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎵</Text>
                             </View>
@@ -265,7 +274,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('rock-roll-crew', 'Rock & Roll Crew', '🎸')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎸</Text>
                             </View>
@@ -278,7 +287,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('hip-hop-heads', 'Hip Hop Heads', '🎤')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎤</Text>
                             </View>
@@ -294,7 +303,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('jazz-enthusiasts', 'Jazz Enthusiasts', '🎹')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎹</Text>
                             </View>
@@ -307,7 +316,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('electronic-music-fans', 'Electronic Music Fans', '🎧')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎧</Text>
                             </View>
@@ -323,7 +332,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('blues-soul', 'Blues & Soul', '🎺')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎺</Text>
                             </View>
@@ -336,7 +345,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('classical-music-society', 'Classical Music Society', '🎻')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎻</Text>
                             </View>
@@ -352,7 +361,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('drum-circle', 'Drum Circle', '🥁')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🥁</Text>
                             </View>
@@ -365,7 +374,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('acoustic-sessions', 'Acoustic Sessions', '🎤')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎤</Text>
                             </View>
@@ -378,7 +387,7 @@ export default function ChatScreen() {
                             </View>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.chatItem}>
+                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('music-producers', 'Music Producers', '🎵')}>
                             <View style={styles.groupAvatar}>
                                 <Text style={styles.avatarText}>🎵</Text>
                             </View>
@@ -574,3 +583,4 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
     },
 });
+

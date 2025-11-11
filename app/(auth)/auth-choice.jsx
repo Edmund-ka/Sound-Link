@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
   secondaryButtonText: {
     fontFamily: 'InstrumentSerif-Regular',
     fontSize: 20,
-    color: Colors.secondary,
+    color: "white",
     textAlign: 'center',
   },
 });
