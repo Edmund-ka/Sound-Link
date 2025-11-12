@@ -20,20 +20,21 @@ export default function DiscoverScreen() {
         <LinearGradient
             colors={Colors.gradient.primary}
             style={styles.container}>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-
-        {/* Discover, Search, and Profile */}
-        <View style={styles.header}>
-            <Text style={styles.headertext}>Discover</Text>
-            <View style={styles.userandsearch}>
-                <TouchableOpacity style={styles.iconButton}>
-                    <Image source={require("../../assets/images/discover/searchicon.png")} style={styles.iconImage}/>
-                </TouchableOpacity>
-                <TouchableOpacity style={[styles.iconButton, styles.iconButtonSpacing]}>
-                    <Image source={require("../../assets/images/discover/profileicon-removebg-preview.png")} style={styles.iconImage}/>
-                </TouchableOpacity>
+            <View style={styles.headerContainer}>
+                {/* Discover, Search, and Profile */}
+                <View style={styles.header}>
+                    <Text style={styles.headertext}>Discover</Text>
+                    <View style={styles.userandsearch}>
+                        <TouchableOpacity style={styles.iconButton}>
+                            <Image source={require("../../assets/images/discover/searchicon.png")} style={styles.iconImage}/>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={[styles.iconButton, styles.iconButtonSpacing]}>
+                            <Image source={require("../../assets/images/discover/profileicon-removebg-preview.png")} style={styles.iconImage}/>
+                        </TouchableOpacity>
+                    </View>
+                </View>
             </View>
-        </View>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
 
         {/* Add Random Users */}
         <Text style={styles.sectionHeader}>Link Up</Text>
@@ -214,7 +215,10 @@ export default function DiscoverScreen() {
                     <Text style={styles.cardText}>Song</Text>
                 </View>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.cardButton} onPress={() => router.push('/(discovermedia)/song')}>
+            <TouchableOpacity
+                style={styles.cardButton}
+                onPress={() => router.push({ pathname: '/(discovermedia)/song', params: { variant: 'single' } })}
+            >
                 <View style={styles.cardContainer}>
                     <View style={styles.songimage}></View>
                     <Text style={styles.cardText}>Song</Text>
@@ -344,6 +348,9 @@ const styles = StyleSheet.create({
     container: {
         flex: 1,
     },
+    headerContainer: {
+        zIndex: 10,
+    },
     scrollContent: {
         paddingBottom: 120,
     },
@@ -351,8 +358,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        marginTop: 60,
-        marginBottom: 32,
+        marginTop: 50,
         paddingHorizontal: 20,
     },
     headertext: {
