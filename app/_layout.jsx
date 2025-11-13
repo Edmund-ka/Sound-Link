@@ -65,6 +65,14 @@ export default function RootLayout() {
                             name="(tabs)"
                             options={{ headerShown: false }}
                         />
+                        <Stack.Screen
+                            name="(discovermedia)"
+                            options={{ 
+                                headerShown: false,
+                                presentation: 'transparentModal',
+                                headerTransparent: true
+                            }}
+                        />
                     </Stack>
                     <StatusBar style="auto" />
                 </ThemeProvider>
