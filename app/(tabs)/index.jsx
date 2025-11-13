@@ -3,12 +3,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Link } from 'expo-router';
 import { doc, onSnapshot } from 'firebase/firestore';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Dimensions, FlatList, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import ProfileSetupOverlay from '../../components/ProfileSetupOverlay';
 import { Colors } from '../../constants/Colors.js';
 import { MUSIC_GENRES } from '../../constants/Genres.js';
 import { auth, db } from '../../utils/firebase.js';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+
+const { width } = Dimensions.get('window');
 
 export default function HomeScreen() {
     const [homeSnapshot, setHomeSnapshot] = useState(null);
@@ -169,19 +171,23 @@ export default function HomeScreen() {
 
                 {/* Favorite Genres */}
                 {userData?.favoriteGenres && userData.favoriteGenres.length > 0 && (
-                    <View style={styles.card}>
-                        <Text style={styles.cardTitle}>Your Favorite Genres</Text>
-                        <View style={styles.genreContainer}>
+                    <View style={styles.section}>
+                        <Text style={styles.sectionTitle}>Your Favorite Genres</Text>
+                        <ScrollView 
+                            horizontal 
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={styles.horizontalList}
+                        >
                             {userData.favoriteGenres.map((genreId) => {
                                 const genre = getGenreInfo(genreId);
                                 return (
-                                    <View key={genreId} style={styles.genreChip}>
-                                        <Text style={styles.genreEmoji}>{genre.emoji}</Text>
-                                        <Text style={styles.genreText}>{genre.name}</Text>
-                                    </View>
+                                    <TouchableOpacity key={genreId} style={styles.genreCard} activeOpacity={0.8}>
+                                        <Text style={styles.genreCardEmoji}>{genre.emoji}</Text>
+                                        <Text style={styles.genreCardText}>{genre.name}</Text>
+                                    </TouchableOpacity>
                                 );
                             })}
-                        </View>
+                        </ScrollView>
                     </View>
                 )}
 
@@ -199,76 +205,398 @@ export default function HomeScreen() {
                     <>
                         {/* Top Artists */}
                         {homeSnapshot.topArtists && homeSnapshot.topArtists.length > 0 && (
-                            <View style={styles.card}>
-                                <Text style={styles.cardTitle}>Your Top Artists</Text>
-                                {homeSnapshot.topArtists.slice(0, 10).map((artist, index) => (
-                                    <View key={artist.id} style={styles.artistItem}>
-                                        <Text style={styles.itemRank}>{index + 1}</Text>
-                                        {artist.images && artist.images.length > 0 && artist.images[0]?.url ? (
-                                            <Image 
-                                                source={{ uri: artist.images[0].url }} 
-                                                style={styles.artistImage}
-                                            />
-                                        ) : (
-                                            <View style={styles.artistImagePlaceholder}>
-                                                <Ionicons name="person" size={20} color="white" />
+                            <View style={styles.section}>
+                                <Text style={styles.sectionTitle}>Your Top Artists</Text>
+                                <FlatList
+                                    data={homeSnapshot.topArtists.slice(0, 10)}
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={styles.horizontalList}
+                                    keyExtractor={(item) => item.id}
+                                    renderItem={({ item: artist, index }) => (
+                                        <TouchableOpacity style={styles.artistCard} activeOpacity={0.8}>
+                                            <View style={styles.artistCardImageContainer}>
+                                                {artist.images && artist.images.length > 0 && artist.images[0]?.url ? (
+                                                    <Image 
+                                                        source={{ uri: artist.images[0].url }} 
+                                                        style={styles.artistCardImage}
+                                                    />
+                                                ) : (
+                                                    <View style={styles.artistCardImagePlaceholder}>
+                                                        <Ionicons name="person" size={50} color="white" />
+                                                    </View>
+                                                )}
+                                                <LinearGradient
+                                                    colors={['transparent', 'rgba(0,0,0,0.8)']}
+                                                    style={styles.artistCardGradient}
+                                                >
+                                                    <View style={styles.artistCardRank}>
+                                                        <Text style={styles.artistCardRankText}>#{index + 1}</Text>
+                                                    </View>
+                                                </LinearGradient>
                                             </View>
-                                        )}
-                                        <View style={styles.artistInfo}>
-                                            <Text style={styles.itemText}>{artist.name}</Text>
-                                            {artist.genres && artist.genres.length > 0 && (
-                                                <Text style={styles.itemSubtext}>
-                                                    {artist.genres.slice(0, 2).join(', ')}
+                                            <View style={styles.artistCardInfo}>
+                                                <Text style={styles.artistCardName} numberOfLines={1}>
+                                                    {artist.name}
                                                 </Text>
-                                            )}
-                                        </View>
-                                        {artist.popularity && (
-                                            <View style={styles.popularityBadge}>
-                                                <Ionicons name="flame" size={14} color="#FF6B6B" />
-                                                <Text style={styles.popularityText}>{artist.popularity}</Text>
+                                                {artist.genres && artist.genres.length > 0 && (
+                                                    <Text style={styles.artistCardGenre} numberOfLines={1}>
+                                                        {artist.genres[0]}
+                                                    </Text>
+                                                )}
+                                                {artist.popularity && (
+                                                    <View style={styles.artistCardPopularity}>
+                                                        <Ionicons name="flame" size={12} color="#FF6B6B" />
+                                                        <Text style={styles.artistCardPopularityText}>
+                                                            {artist.popularity}
+                                                        </Text>
+                                                    </View>
+                                                )}
                                             </View>
-                                        )}
-                                    </View>
-                                ))}
+                                        </TouchableOpacity>
+                                    )}
+                                />
                             </View>
                         )}
 
                         {/* Top Tracks */}
                         {homeSnapshot.topTracks && homeSnapshot.topTracks.length > 0 && (
-                            <View style={styles.card}>
-                                <Text style={styles.cardTitle}>Your Top Tracks</Text>
-                                {homeSnapshot.topTracks.slice(0, 10).map((track, index) => (
-                                    <View key={track.id} style={styles.trackItem}>
-                                        <Text style={styles.itemRank}>{index + 1}</Text>
-                                        {track.album?.images && track.album.images.length > 0 && track.album.images[0]?.url ? (
+                            <View style={styles.section}>
+                                <Text style={styles.sectionTitle}>Your Top Tracks</Text>
+                                <FlatList
+                                    data={homeSnapshot.topTracks.slice(0, 10)}
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={styles.horizontalList}
+                                    keyExtractor={(item) => item.id}
+                                    renderItem={({ item: track, index }) => (
+                                        <TouchableOpacity style={styles.trackCard} activeOpacity={0.8}>
+                                            <View style={styles.trackCardImageContainer}>
+                                                {track.album?.images && track.album.images.length > 0 && track.album.images[0]?.url ? (
+                                                    <Image 
+                                                        source={{ uri: track.album.images[0].url }} 
+                                                        style={styles.trackCardImage}
+                                                    />
+                                                ) : (
+                                                    <View style={styles.trackCardImagePlaceholder}>
+                                                        <Ionicons name="musical-note" size={40} color="white" />
+                                                    </View>
+                                                )}
+                                                <LinearGradient
+                                                    colors={['transparent', 'rgba(0,0,0,0.8)']}
+                                                    style={styles.trackCardGradient}
+                                                >
+                                                    <View style={styles.trackCardRank}>
+                                                        <Text style={styles.trackCardRankText}>#{index + 1}</Text>
+                                                    </View>
+                                                </LinearGradient>
+                                            </View>
+                                            <View style={styles.trackCardInfo}>
+                                                <Text style={styles.trackCardName} numberOfLines={2}>
+                                                    {track.name}
+                                                </Text>
+                                                <Text style={styles.trackCardArtist} numberOfLines={1}>
+                                                    {track.artistNames?.join(', ')}
+                                                </Text>
+                                                {track.popularity && (
+                                                    <View style={styles.trackCardPopularity}>
+                                                        <Ionicons name="flame" size={11} color="#FF6B6B" />
+                                                        <Text style={styles.trackCardPopularityText}>
+                                                            {track.popularity}
+                                                        </Text>
+                                                    </View>
+                                                )}
+                                            </View>
+                                        </TouchableOpacity>
+                                    )}
+                                />
+                            </View>
+                        )}
+
+                        {/* Recently Played */}
+                        {homeSnapshot.recentlyPlayed && homeSnapshot.recentlyPlayed.length > 0 && (
+                            <View style={styles.section}>
+                                <Text style={styles.sectionTitle}>Recently Played</Text>
+                                <FlatList
+                                    data={homeSnapshot.recentlyPlayed}
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={styles.horizontalList}
+                                    keyExtractor={(item, index) => `${item.track.id}-${index}`}
+                                    renderItem={({ item }) => (
+                                        <TouchableOpacity style={styles.trackCard} activeOpacity={0.8}>
+                                            <View style={styles.trackCardImageContainer}>
+                                                {item.track.album?.images && item.track.album.images.length > 0 && item.track.album.images[0]?.url ? (
+                                                    <Image 
+                                                        source={{ uri: item.track.album.images[0].url }} 
+                                                        style={styles.trackCardImage}
+                                                    />
+                                                ) : (
+                                                    <View style={styles.trackCardImagePlaceholder}>
+                                                        <Ionicons name="time-outline" size={40} color="white" />
+                                                    </View>
+                                                )}
+                                            </View>
+                                            <View style={styles.trackCardInfo}>
+                                                <Text style={styles.trackCardName} numberOfLines={2}>
+                                                    {item.track.name}
+                                                </Text>
+                                                <Text style={styles.trackCardArtist} numberOfLines={1}>
+                                                    {item.track.artistNames?.join(', ')}
+                                                </Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                    )}
+                                />
+                            </View>
+                        )}
+
+                        {/* Currently Playing */}
+                        {homeSnapshot.currentlyPlaying && (
+                            <View style={styles.section}>
+                                <Text style={styles.sectionTitle}>Now Playing</Text>
+                                <TouchableOpacity style={styles.nowPlayingCard} activeOpacity={0.8}>
+                                    <View style={styles.nowPlayingImageContainer}>
+                                        {homeSnapshot.currentlyPlaying.track.album?.images && homeSnapshot.currentlyPlaying.track.album.images.length > 0 ? (
                                             <Image 
-                                                source={{ uri: track.album.images[0].url }} 
-                                                style={styles.albumArt}
+                                                source={{ uri: homeSnapshot.currentlyPlaying.track.album.images[0].url }} 
+                                                style={styles.nowPlayingImage}
                                             />
                                         ) : (
-                                            <View style={styles.albumArtPlaceholder}>
-                                                <Ionicons name="musical-note" size={20} color="white" />
+                                            <View style={styles.nowPlayingImagePlaceholder}>
+                                                <Ionicons name="musical-notes" size={60} color="white" />
                                             </View>
                                         )}
-                                        <View style={styles.trackInfo}>
-                                            <Text style={styles.itemText} numberOfLines={1}>{track.name}</Text>
-                                            <Text style={styles.itemSubtext} numberOfLines={1}>
-                                                {track.artistNames?.join(', ')}
-                                            </Text>
-                                            {track.album?.name && (
-                                                <Text style={styles.albumName} numberOfLines={1}>
-                                                    {track.album.name}
-                                                </Text>
-                                            )}
-                                        </View>
-                                        {track.popularity && (
-                                            <View style={styles.popularityBadge}>
-                                                <Ionicons name="flame" size={14} color="#FF6B6B" />
-                                                <Text style={styles.popularityText}>{track.popularity}</Text>
+                                        {homeSnapshot.currentlyPlaying.isPlaying && (
+                                            <View style={styles.nowPlayingBadge}>
+                                                <Ionicons name="play" size={16} color="#1DB954" />
+                                                <Text style={styles.nowPlayingBadgeText}>Playing</Text>
                                             </View>
                                         )}
                                     </View>
-                                ))}
+                                    <View style={styles.nowPlayingInfo}>
+                                        <Text style={styles.nowPlayingName} numberOfLines={2}>
+                                            {homeSnapshot.currentlyPlaying.track.name}
+                                        </Text>
+                                        <Text style={styles.nowPlayingArtist} numberOfLines={1}>
+                                            {homeSnapshot.currentlyPlaying.track.artistNames?.join(', ')}
+                                        </Text>
+                                    </View>
+                                </TouchableOpacity>
+                            </View>
+                        )}
+
+                        {/* Saved Tracks */}
+                        {homeSnapshot.savedTracks && homeSnapshot.savedTracks.length > 0 && (
+                            <View style={styles.section}>
+                                <Text style={styles.sectionTitle}>Your Liked Songs</Text>
+                                <FlatList
+                                    data={homeSnapshot.savedTracks}
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={styles.horizontalList}
+                                    keyExtractor={(item, index) => `${item.track.id}-${index}`}
+                                    renderItem={({ item }) => (
+                                        <TouchableOpacity style={styles.trackCard} activeOpacity={0.8}>
+                                            <View style={styles.trackCardImageContainer}>
+                                                {item.track.album?.images && item.track.album.images.length > 0 && item.track.album.images[0]?.url ? (
+                                                    <Image 
+                                                        source={{ uri: item.track.album.images[0].url }} 
+                                                        style={styles.trackCardImage}
+                                                    />
+                                                ) : (
+                                                    <View style={styles.trackCardImagePlaceholder}>
+                                                        <Ionicons name="heart" size={40} color="#FF6B6B" />
+                                                    </View>
+                                                )}
+                                            </View>
+                                            <View style={styles.trackCardInfo}>
+                                                <Text style={styles.trackCardName} numberOfLines={2}>
+                                                    {item.track.name}
+                                                </Text>
+                                                <Text style={styles.trackCardArtist} numberOfLines={1}>
+                                                    {item.track.artistNames?.join(', ')}
+                                                </Text>
+                                                {item.track.popularity && (
+                                                    <View style={styles.trackCardPopularity}>
+                                                        <Ionicons name="flame" size={11} color="#FF6B6B" />
+                                                        <Text style={styles.trackCardPopularityText}>
+                                                            {item.track.popularity}
+                                                        </Text>
+                                                    </View>
+                                                )}
+                                            </View>
+                                        </TouchableOpacity>
+                                    )}
+                                />
+                            </View>
+                        )}
+
+                        {/* Playlists */}
+                        {homeSnapshot.playlists && homeSnapshot.playlists.length > 0 && (
+                            <View style={styles.section}>
+                                <Text style={styles.sectionTitle}>Your Playlists</Text>
+                                <FlatList
+                                    data={homeSnapshot.playlists}
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={styles.horizontalList}
+                                    keyExtractor={(item) => item.id}
+                                    renderItem={({ item: playlist }) => (
+                                        <TouchableOpacity style={styles.playlistCard} activeOpacity={0.8}>
+                                            <View style={styles.playlistCardImageContainer}>
+                                                {playlist.images && playlist.images.length > 0 && playlist.images[0]?.url ? (
+                                                    <Image 
+                                                        source={{ uri: playlist.images[0].url }} 
+                                                        style={styles.playlistCardImage}
+                                                    />
+                                                ) : (
+                                                    <View style={styles.playlistCardImagePlaceholder}>
+                                                        <Ionicons name="list" size={50} color="white" />
+                                                    </View>
+                                                )}
+                                            </View>
+                                            <View style={styles.playlistCardInfo}>
+                                                <Text style={styles.playlistCardName} numberOfLines={2}>
+                                                    {playlist.name}
+                                                </Text>
+                                                <Text style={styles.playlistCardTracks}>
+                                                    {playlist.tracksTotal} {playlist.tracksTotal === 1 ? 'track' : 'tracks'}
+                                                </Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                    )}
+                                />
+                            </View>
+                        )}
+
+                        {/* Followed Artists */}
+                        {homeSnapshot.followedArtists && homeSnapshot.followedArtists.length > 0 && (
+                            <View style={styles.section}>
+                                <Text style={styles.sectionTitle}>Artists You Follow</Text>
+                                <FlatList
+                                    data={homeSnapshot.followedArtists}
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={styles.horizontalList}
+                                    keyExtractor={(item) => item.id}
+                                    renderItem={({ item: artist }) => (
+                                        <TouchableOpacity style={styles.artistCard} activeOpacity={0.8}>
+                                            <View style={styles.artistCardImageContainer}>
+                                                {artist.images && artist.images.length > 0 && artist.images[0]?.url ? (
+                                                    <Image 
+                                                        source={{ uri: artist.images[0].url }} 
+                                                        style={styles.artistCardImage}
+                                                    />
+                                                ) : (
+                                                    <View style={styles.artistCardImagePlaceholder}>
+                                                        <Ionicons name="person" size={50} color="white" />
+                                                    </View>
+                                                )}
+                                            </View>
+                                            <View style={styles.artistCardInfo}>
+                                                <Text style={styles.artistCardName} numberOfLines={1}>
+                                                    {artist.name}
+                                                </Text>
+                                                {artist.genres && artist.genres.length > 0 && (
+                                                    <Text style={styles.artistCardGenre} numberOfLines={1}>
+                                                        {artist.genres[0]}
+                                                    </Text>
+                                                )}
+                                                <Text style={styles.artistCardFollowers}>
+                                                    {artist.followersTotal.toLocaleString()} followers
+                                                </Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                    )}
+                                />
+                            </View>
+                        )}
+
+                        {/* Saved Albums */}
+                        {homeSnapshot.savedAlbums && homeSnapshot.savedAlbums.length > 0 && (
+                            <View style={styles.section}>
+                                <Text style={styles.sectionTitle}>Your Saved Albums</Text>
+                                <FlatList
+                                    data={homeSnapshot.savedAlbums}
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={styles.horizontalList}
+                                    keyExtractor={(item) => item.album.id}
+                                    renderItem={({ item }) => (
+                                        <TouchableOpacity style={styles.albumCard} activeOpacity={0.8}>
+                                            <View style={styles.albumCardImageContainer}>
+                                                {item.album.images && item.album.images.length > 0 && item.album.images[0]?.url ? (
+                                                    <Image 
+                                                        source={{ uri: item.album.images[0].url }} 
+                                                        style={styles.albumCardImage}
+                                                    />
+                                                ) : (
+                                                    <View style={styles.albumCardImagePlaceholder}>
+                                                        <Ionicons name="album" size={50} color="white" />
+                                                    </View>
+                                                )}
+                                            </View>
+                                            <View style={styles.albumCardInfo}>
+                                                <Text style={styles.albumCardName} numberOfLines={2}>
+                                                    {item.album.name}
+                                                </Text>
+                                                <Text style={styles.albumCardArtist} numberOfLines={1}>
+                                                    {item.album.artistNames?.join(', ')}
+                                                </Text>
+                                                <Text style={styles.albumCardTracks}>
+                                                    {item.album.totalTracks} {item.album.totalTracks === 1 ? 'track' : 'tracks'}
+                                                </Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                    )}
+                                />
+                            </View>
+                        )}
+
+                        {/* Recommendations */}
+                        {homeSnapshot.recommendations && homeSnapshot.recommendations.length > 0 && (
+                            <View style={styles.section}>
+                                <Text style={styles.sectionTitle}>Recommended For You</Text>
+                                <FlatList
+                                    data={homeSnapshot.recommendations}
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={styles.horizontalList}
+                                    keyExtractor={(item) => item.id}
+                                    renderItem={({ item: track }) => (
+                                        <TouchableOpacity style={styles.trackCard} activeOpacity={0.8}>
+                                            <View style={styles.trackCardImageContainer}>
+                                                {track.album?.images && track.album.images.length > 0 && track.album.images[0]?.url ? (
+                                                    <Image 
+                                                        source={{ uri: track.album.images[0].url }} 
+                                                        style={styles.trackCardImage}
+                                                    />
+                                                ) : (
+                                                    <View style={styles.trackCardImagePlaceholder}>
+                                                        <Ionicons name="sparkles" size={40} color="#FFD700" />
+                                                    </View>
+                                                )}
+                                            </View>
+                                            <View style={styles.trackCardInfo}>
+                                                <Text style={styles.trackCardName} numberOfLines={2}>
+                                                    {track.name}
+                                                </Text>
+                                                <Text style={styles.trackCardArtist} numberOfLines={1}>
+                                                    {track.artistNames?.join(', ')}
+                                                </Text>
+                                                {track.popularity && (
+                                                    <View style={styles.trackCardPopularity}>
+                                                        <Ionicons name="flame" size={11} color="#FF6B6B" />
+                                                        <Text style={styles.trackCardPopularityText}>
+                                                            {track.popularity}
+                                                        </Text>
+                                                    </View>
+                                                )}
+                                            </View>
+                                        </TouchableOpacity>
+                                    )}
+                                />
                             </View>
                         )}
                     </>
@@ -453,29 +781,29 @@ const styles = StyleSheet.create({
     premiumText: {
         color: '#1DB954',
     },
-    // Genre Styles
-    genreContainer: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 10,
-    },
-    genreChip: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: 'rgba(155, 101, 226, 0.3)',
-        paddingHorizontal: 15,
-        paddingVertical: 10,
+    // Genre Card Styles (Horizontal)
+    genreCard: {
+        backgroundColor: 'rgba(155, 101, 226, 0.25)',
         borderRadius: 20,
-        gap: 6,
+        paddingVertical: 20,
+        paddingHorizontal: 25,
+        marginRight: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+        minWidth: 140,
+        borderWidth: 1,
+        borderColor: 'rgba(155, 101, 226, 0.4)',
     },
-    genreEmoji: {
-        fontSize: 16,
+    genreCardEmoji: {
+        fontSize: 36,
+        marginBottom: 10,
     },
-    genreText: {
+    genreCardText: {
         color: 'white',
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: '600',
         fontFamily: 'Inter-VariableFont',
+        textAlign: 'center',
     },
     // Empty State Styles
     emptyState: {
@@ -505,101 +833,342 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontFamily: 'Inter-VariableFont',
     },
-    // Artist Item Styles
-    artistItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: 'rgba(255, 255, 255, 0.08)',
-        padding: 12,
-        borderRadius: 12,
-        marginBottom: 10,
+    // Section Styles
+    section: {
+        marginBottom: 30,
     },
-    itemRank: {
-        fontSize: 18,
+    sectionTitle: {
+        fontSize: 26,
         fontWeight: 'bold',
         color: 'white',
-        marginRight: 12,
-        width: 25,
+        marginBottom: 15,
+        paddingLeft: 5,
         fontFamily: 'InstrumentSerif-Regular',
     },
-    artistImage: {
-        width: 50,
-        height: 50,
-        borderRadius: 25,
-        marginRight: 12,
+    horizontalList: {
+        paddingLeft: 5,
+        paddingRight: 20,
     },
-    artistImagePlaceholder: {
-        width: 50,
-        height: 50,
-        borderRadius: 25,
-        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    // Artist Card Styles (Horizontal)
+    artistCard: {
+        width: width * 0.42,
+        marginRight: 15,
+        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+        borderRadius: 20,
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.15)',
+    },
+    artistCardImageContainer: {
+        position: 'relative',
+        width: '100%',
+        height: width * 0.42,
+    },
+    artistCardImage: {
+        width: '100%',
+        height: '100%',
+    },
+    artistCardImagePlaceholder: {
+        width: '100%',
+        height: '100%',
+        backgroundColor: 'rgba(255, 255, 255, 0.15)',
         alignItems: 'center',
         justifyContent: 'center',
-        marginRight: 12,
     },
-    artistInfo: {
-        flex: 1,
+    artistCardGradient: {
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        height: '50%',
+        justifyContent: 'flex-end',
+        paddingBottom: 10,
+        paddingHorizontal: 10,
     },
-    itemText: {
-        fontSize: 16,
-        color: "white",
-        fontWeight: '600',
-        fontFamily: 'Inter-VariableFont',
-        marginBottom: 2,
-    },
-    itemSubtext: {
-        fontSize: 13,
-        color: "rgba(255, 255, 255, 0.6)",
-        fontFamily: 'Inter-VariableFont',
-    },
-    // Track Item Styles
-    trackItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: 'rgba(255, 255, 255, 0.08)',
-        padding: 12,
+    artistCardRank: {
+        backgroundColor: 'rgba(155, 101, 226, 0.9)',
+        paddingHorizontal: 10,
+        paddingVertical: 5,
         borderRadius: 12,
-        marginBottom: 10,
+        alignSelf: 'flex-start',
     },
-    albumArt: {
-        width: 50,
-        height: 50,
-        borderRadius: 8,
-        marginRight: 12,
-    },
-    albumArtPlaceholder: {
-        width: 50,
-        height: 50,
-        borderRadius: 8,
-        backgroundColor: 'rgba(255, 255, 255, 0.2)',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginRight: 12,
-    },
-    trackInfo: {
-        flex: 1,
-    },
-    albumName: {
-        fontSize: 12,
-        color: 'rgba(255, 255, 255, 0.5)',
+    artistCardRankText: {
+        color: 'white',
+        fontSize: 13,
+        fontWeight: 'bold',
         fontFamily: 'Inter-VariableFont',
-        marginTop: 2,
     },
-    // Popularity Badge
-    popularityBadge: {
+    artistCardInfo: {
+        padding: 12,
+    },
+    artistCardName: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: 'white',
+        fontFamily: 'Inter-VariableFont',
+        marginBottom: 4,
+    },
+    artistCardGenre: {
+        fontSize: 12,
+        color: 'rgba(255, 255, 255, 0.6)',
+        fontFamily: 'Inter-VariableFont',
+        marginBottom: 6,
+    },
+    artistCardPopularity: {
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: 'rgba(255, 107, 107, 0.2)',
         paddingHorizontal: 8,
         paddingVertical: 4,
-        borderRadius: 12,
+        borderRadius: 10,
+        alignSelf: 'flex-start',
         gap: 4,
     },
-    popularityText: {
+    artistCardPopularityText: {
         color: '#FF6B6B',
-        fontSize: 12,
+        fontSize: 11,
         fontWeight: 'bold',
         fontFamily: 'Inter-VariableFont',
+    },
+    // Track Card Styles (Horizontal)
+    trackCard: {
+        width: width * 0.45,
+        marginRight: 15,
+        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+        borderRadius: 18,
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.15)',
+    },
+    trackCardImageContainer: {
+        position: 'relative',
+        width: '100%',
+        height: width * 0.45,
+    },
+    trackCardImage: {
+        width: '100%',
+        height: '100%',
+    },
+    trackCardImagePlaceholder: {
+        width: '100%',
+        height: '100%',
+        backgroundColor: 'rgba(255, 255, 255, 0.15)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    trackCardGradient: {
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        height: '50%',
+        justifyContent: 'flex-end',
+        paddingBottom: 10,
+        paddingHorizontal: 10,
+    },
+    trackCardRank: {
+        backgroundColor: 'rgba(155, 101, 226, 0.9)',
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 12,
+        alignSelf: 'flex-start',
+    },
+    trackCardRankText: {
+        color: 'white',
+        fontSize: 13,
+        fontWeight: 'bold',
+        fontFamily: 'Inter-VariableFont',
+    },
+    trackCardInfo: {
+        padding: 12,
+    },
+    trackCardName: {
+        fontSize: 15,
+        fontWeight: 'bold',
+        color: 'white',
+        fontFamily: 'Inter-VariableFont',
+        marginBottom: 4,
+        lineHeight: 20,
+    },
+    trackCardArtist: {
+        fontSize: 12,
+        color: 'rgba(255, 255, 255, 0.6)',
+        fontFamily: 'Inter-VariableFont',
+        marginBottom: 6,
+    },
+    trackCardPopularity: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(255, 107, 107, 0.2)',
+        paddingHorizontal: 7,
+        paddingVertical: 4,
+        borderRadius: 10,
+        alignSelf: 'flex-start',
+        gap: 3,
+    },
+    trackCardPopularityText: {
+        color: '#FF6B6B',
+        fontSize: 10,
+        fontWeight: 'bold',
+        fontFamily: 'Inter-VariableFont',
+    },
+    // Now Playing Card Styles
+    nowPlayingCard: {
+        backgroundColor: 'rgba(255, 255, 255, 0.12)',
+        borderRadius: 20,
+        padding: 20,
+        marginHorizontal: 5,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.2)',
+    },
+    nowPlayingImageContainer: {
+        position: 'relative',
+        width: '100%',
+        height: 200,
+        borderRadius: 15,
+        overflow: 'hidden',
+        marginBottom: 15,
+    },
+    nowPlayingImage: {
+        width: '100%',
+        height: '100%',
+    },
+    nowPlayingImagePlaceholder: {
+        width: '100%',
+        height: '100%',
+        backgroundColor: 'rgba(255, 255, 255, 0.15)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    nowPlayingBadge: {
+        position: 'absolute',
+        top: 15,
+        right: 15,
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(29, 185, 84, 0.95)',
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 20,
+        gap: 5,
+    },
+    nowPlayingBadgeText: {
+        color: 'white',
+        fontSize: 13,
+        fontWeight: 'bold',
+        fontFamily: 'Inter-VariableFont',
+    },
+    nowPlayingInfo: {
+        alignItems: 'center',
+    },
+    nowPlayingName: {
+        fontSize: 20,
+        fontWeight: 'bold',
+        color: 'white',
+        fontFamily: 'Inter-VariableFont',
+        marginBottom: 6,
+        textAlign: 'center',
+    },
+    nowPlayingArtist: {
+        fontSize: 16,
+        color: 'rgba(255, 255, 255, 0.7)',
+        fontFamily: 'Inter-VariableFont',
+        textAlign: 'center',
+    },
+    // Playlist Card Styles
+    playlistCard: {
+        width: width * 0.42,
+        marginRight: 15,
+        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+        borderRadius: 20,
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.15)',
+    },
+    playlistCardImageContainer: {
+        width: '100%',
+        height: width * 0.42,
+    },
+    playlistCardImage: {
+        width: '100%',
+        height: '100%',
+    },
+    playlistCardImagePlaceholder: {
+        width: '100%',
+        height: '100%',
+        backgroundColor: 'rgba(155, 101, 226, 0.3)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    playlistCardInfo: {
+        padding: 12,
+    },
+    playlistCardName: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: 'white',
+        fontFamily: 'Inter-VariableFont',
+        marginBottom: 6,
+        lineHeight: 20,
+    },
+    playlistCardTracks: {
+        fontSize: 13,
+        color: 'rgba(255, 255, 255, 0.6)',
+        fontFamily: 'Inter-VariableFont',
+    },
+    // Album Card Styles
+    albumCard: {
+        width: width * 0.42,
+        marginRight: 15,
+        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+        borderRadius: 20,
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.15)',
+    },
+    albumCardImageContainer: {
+        width: '100%',
+        height: width * 0.42,
+    },
+    albumCardImage: {
+        width: '100%',
+        height: '100%',
+    },
+    albumCardImagePlaceholder: {
+        width: '100%',
+        height: '100%',
+        backgroundColor: 'rgba(255, 255, 255, 0.15)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    albumCardInfo: {
+        padding: 12,
+    },
+    albumCardName: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: 'white',
+        fontFamily: 'Inter-VariableFont',
+        marginBottom: 4,
+        lineHeight: 20,
+    },
+    albumCardArtist: {
+        fontSize: 12,
+        color: 'rgba(255, 255, 255, 0.6)',
+        fontFamily: 'Inter-VariableFont',
+        marginBottom: 6,
+    },
+    albumCardTracks: {
+        fontSize: 12,
+        color: 'rgba(255, 255, 255, 0.5)',
+        fontFamily: 'Inter-VariableFont',
+    },
+    // Artist Card Additional Styles
+    artistCardFollowers: {
+        fontSize: 11,
+        color: 'rgba(255, 255, 255, 0.5)',
+        fontFamily: 'Inter-VariableFont',
+        marginTop: 4,
     },
     // Stats Styles
     statsContainer: {

@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { BlurView } from 'expo-blur';
 import { Tabs, useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
-import { ActivityIndicator, Platform, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import { IconSymbol } from '../../components/ui/icon-symbol.jsx';
 import { Colors } from '../../constants/Colors.js';
 import { useAuth } from '../../hooks/useAuth';
@@ -14,7 +14,10 @@ export default function TabLayout() {
     useEffect(() => {
         if (!initializing && !loading && !user) {
             // User is not authenticated, redirect to landing page
-            router.replace('/(auth)/landing');
+            const timer = setTimeout(() => {
+                router.replace('/(auth)/landing');
+            }, 100);
+            return () => clearTimeout(timer);
         }
     }, [user, loading, initializing, router]);
 
@@ -87,11 +90,6 @@ export default function TabLayout() {
                         borderRadius: 40,
                     }}
                     />
-                ),
-                tabBarButton: (props) => (
-                    <TouchableOpacity {...props} activeOpacity={0.8}>
-                        {props.children}
-                    </TouchableOpacity>
                 ),
                 headerShown: false,
             }}

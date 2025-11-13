@@ -43,11 +43,15 @@ export default function MusicLinkingScreen() {
       scopes: [
         'user-read-email',
         'user-read-private',
-        'user-library-read',
-        'playlist-read-private',
-        'user-read-playback-state',
+        'user-library-read',           // Required for saved tracks and albums
+        'playlist-read-private',       // Required for playlists
+        'playlist-read-collaborative', // Required for collaborative playlists
+        'user-read-playback-state',    // Required for currently playing
+        'user-read-currently-playing', // Required for currently playing track
         'user-modify-playback-state',
-        'user-top-read', // Required for top artists and tracks
+        'user-top-read',               // Required for top artists and tracks
+        'user-read-recently-played',   // Required for recently played tracks
+        'user-follow-read',            // Required for followed artists
       ],
       redirectUri: redirectUri,
       responseType: AuthSession.ResponseType.Code,
@@ -90,10 +94,12 @@ export default function MusicLinkingScreen() {
       const userDoc = await waitForHomeSnapshot({ uid: currentUser.uid, timeoutMs: 15000 });
       
       console.log('Spotify setup complete!', userDoc);
-      Alert.alert('Success', 'Successfully connected to Spotify!');
       
       // Navigate to home page after successful connection
-      router.push('/(tabs)/');
+      // Use replace to avoid navigation stack issues and add small delay for cleanup
+      setTimeout(() => {
+        router.replace('/(tabs)/');
+      }, 100);
     } catch (error) {
       console.error('Spotify setup error:', error);
       console.error('Error message:', error.message);
