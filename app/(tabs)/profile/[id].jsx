@@ -371,25 +371,6 @@ function SettingsContent() {
                     </TouchableOpacity>
                 </TouchableOpacity>
             </View>
-
-            <View style={styles.settingsSection}>
-                <Text style={styles.sectionTitle}>About</Text>
-                
-                <TouchableOpacity style={styles.settingRow}>
-                    <Text style={styles.settingText}>Version</Text>
-                    <Text style={styles.settingValue}>1.0.0</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.settingRow}>
-                    <Text style={styles.settingText}>Terms of Service</Text>
-                    <AntDesign name="right" size={20} color="rgba(255, 255, 255, 0.6)" />
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.settingRow}>
-                    <Text style={styles.settingText}>Privacy Policy</Text>
-                    <AntDesign name="right" size={20} color="rgba(255, 255, 255, 0.6)" />
-                </TouchableOpacity>
-            </View>
         </View>
     );
 }
@@ -456,6 +437,7 @@ const styles = StyleSheet.create({
         color: 'white',
         flex: 1,
         textAlign: 'center',
+        fontFamily: 'InstrumentSerif-Regular',
     },
     placeholderButton: {
         width: 40,
@@ -506,6 +488,7 @@ const styles = StyleSheet.create({
         color: Colors.secondary,
         fontSize: 16,
         fontWeight: '600',
+        fontFamily: 'InstrumentSerif-Regular',
     },
     formSection: {
         gap: 20,
@@ -518,6 +501,7 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: '600',
         marginBottom: 8,
+        fontFamily: 'InstrumentSerif-Regular',
     },
     input: {
         backgroundColor: 'rgba(255, 255, 255, 0.1)',
@@ -551,6 +535,7 @@ const styles = StyleSheet.create({
         color: 'white',
         fontSize: 18,
         fontWeight: 'bold',
+        fontFamily: 'InstrumentSerif-Regular',
     },
     // Favorites Styles
     favoritesContent: {
@@ -568,6 +553,7 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
         marginTop: 20,
         marginBottom: 8,
+        fontFamily: 'InstrumentSerif-Regular',
     },
     emptyStateText: {
         color: 'rgba(255, 255, 255, 0.6)',
@@ -588,6 +574,7 @@ const styles = StyleSheet.create({
         textTransform: 'uppercase',
         letterSpacing: 1,
         marginBottom: 12,
+        fontFamily: 'InstrumentSerif-Regular',
     },
     settingRow: {
         flexDirection: 'row',
@@ -607,6 +594,7 @@ const styles = StyleSheet.create({
     settingText: {
         color: 'white',
         fontSize: 16,
+        fontFamily: 'InstrumentSerif-Regular',
     },
     settingValue: {
         color: 'rgba(255, 255, 255, 0.6)',
@@ -642,6 +630,7 @@ const styles = StyleSheet.create({
         lineHeight: 24,
         marginBottom: 30,
         textAlign: 'center',
+        fontFamily: 'InstrumentSerif-Regular',
     },
     accountOptions: {
         gap: 12,
@@ -677,6 +666,7 @@ const styles = StyleSheet.create({
         fontSize: 18,
         fontWeight: '600',
         marginBottom: 4,
+        fontFamily: 'InstrumentSerif-Regular',
     },
     accountOptionSubtitle: {
         color: 'rgba(255, 255, 255, 0.6)',
