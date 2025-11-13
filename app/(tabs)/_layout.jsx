@@ -140,20 +140,6 @@ export default function TabLayout() {
                     ),
                 }}
             />
-
-            <Tabs.Screen
-                name="profile2"
-                options={{
-                    title: 'Profile2',
-                    tabBarIcon: ({ color }) => (
-                        <IconSymbol
-                            size={30}
-                            name="person.fill"
-                            color={color}
-                        />
-                    ),
-                }}
-            />
         </Tabs>
     );
 }

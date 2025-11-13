@@ -1,18 +1,34 @@
 import AntDesign from '@expo/vector-icons/AntDesign';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { useEffect, useState } from 'react';
+import { Alert, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors } from '../../constants/Colors.js';
-import { useAuth } from '../../hooks/useAuth';
-import { useNavigation } from '@react-navigation/native';
+import { Colors } from '../../../constants/Colors.js';
+import { useAuth } from '../../../hooks/useAuth';
+import { db } from '../../../utils/firebase.js';
 
 export default function Profile(){
-    const profileImage = null;
-
     const { user, signOut } = useAuth();
+    const router = useRouter();
+    const [userData, setUserData] = useState(null);
 
-    const navigation = useNavigation();
+    useEffect(() => {
+        if (!user?.uid) return;
+
+        // Subscribe to user document for real-time updates
+        const userRef = doc(db, 'users', user.uid);
+        const unsubscribe = onSnapshot(userRef, (snap) => {
+            const data = snap.data();
+            setUserData(data);
+        }, (error) => {
+            console.error('Error fetching user data:', error);
+        });
+
+        return () => unsubscribe();
+    }, [user]);
 
     const handleSignOut = async () => {
         try {
@@ -36,36 +52,60 @@ export default function Profile(){
 
               <View style={styles.profileContainer}>
                 <TouchableOpacity activeOpacity={0.7} style={styles.profilePicWrapper}>
-                    {profileImage ? (
-                        <Image source={{ uri: profileImage }} style={styles.profilePic} />
+                    {userData?.profilePicture ? (
+                        <Image source={{ uri: userData.profilePicture }} style={styles.profilePic} />
                     ) : (
                         <View style={styles.placeholder}>
-                            <AntDesign name="camera" size={24} color="black" />
+                            <AntDesign name="camera" size={32} color="white" />
                         </View>
                     )}
                 </TouchableOpacity>
               </View>
 
               <View style={styles.optionsContainer}>
-                <TouchableOpacity style={styles.optionRow} onPress={() => navigation.navigate("EditProfile", { userId: user.uid })}>
+                <TouchableOpacity 
+                    style={styles.optionRow} 
+                    onPress={() => router.push({
+                        pathname: '/(tabs)/profile/[id]',
+                        params: { id: 'edit-profile' }
+                    })}
+                >
                     <AntDesign name="user" size={24} color="white" />
                        <Text style={styles.optionText}>Edit Profile</Text>
                            <AntDesign name="right" size={24} color="white"/>
                 </TouchableOpacity>
 
-                <TouchableOpacity style={styles.optionRow}>
+                <TouchableOpacity 
+                    style={styles.optionRow}
+                    onPress={() => router.push({
+                        pathname: '/(tabs)/profile/[id]',
+                        params: { id: 'favorites' }
+                    })}
+                >
                     <AntDesign name="heart" size={24} color="white" />
                        <Text style={styles.optionText}>Favorites & Likes</Text>
                            <AntDesign name="right" size={24} color="white"/>
                 </TouchableOpacity>
 
-                <TouchableOpacity style={styles.optionRow}>
+                <TouchableOpacity 
+                    style={styles.optionRow}
+                    onPress={() => router.push({
+                        pathname: '/(tabs)/profile/[id]',
+                        params: { id: 'settings' }
+                    })}
+                >
                     <AntDesign name="setting" size={24} color="white" />
                        <Text style={styles.optionText}>Settings</Text>
                            <AntDesign name="right" size={24} color="white"/>
                 </TouchableOpacity>
 
-                <TouchableOpacity style={styles.optionRow}>
+                <TouchableOpacity 
+                    style={styles.optionRow}
+                    onPress={() => router.push({
+                        pathname: '/(tabs)/profile/[id]',
+                        params: { id: 'link-account' }
+                    })}
+                >
                    <AntDesign name="link" size={24} color="white" />
                       <Text style={styles.optionText}>Link Account</Text>
                           <AntDesign name="right" size={24} color="white"/>
@@ -172,3 +212,4 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
     },
 })
+
