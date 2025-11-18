@@ -1,14 +1,14 @@
+import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Link } from 'expo-router';
 import { doc, onSnapshot } from 'firebase/firestore';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Dimensions, FlatList, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Dimensions, FlatList, Image, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import ProfileSetupOverlay from '../../components/ProfileSetupOverlay';
 import { Colors } from '../../constants/Colors.js';
 import { MUSIC_GENRES } from '../../constants/Genres.js';
 import { auth, db } from '../../utils/firebase.js';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 
 const { width } = Dimensions.get('window');
 
@@ -18,6 +18,8 @@ export default function HomeScreen() {
     const [user, setUser] = useState(null);
     const [userData, setUserData] = useState(null);
     const [showProfileSetup, setShowProfileSetup] = useState(false);
+    const [activeTab, setActiveTab] = useState('listening'); // 'listening' or 'library'
+    const [currentPlaylistIndex, setCurrentPlaylistIndex] = useState(0);
 
     useEffect(() => {
         // Listen to auth state
@@ -62,10 +64,29 @@ export default function HomeScreen() {
         setShowProfileSetup(false);
     };
 
+    const handlePlaylistScroll = (event) => {
+        const scrollPosition = event.nativeEvent.contentOffset.x;
+        const index = Math.round(scrollPosition / width);
+        setCurrentPlaylistIndex(index);
+    };
+
+    const handlePlayOnSpotify = (track) => {
+        if (track?.externalUrls?.spotify) {
+            Linking.openURL(track.externalUrls.spotify).catch((err) => 
+                console.error('Failed to open Spotify URL:', err)
+            );
+        } else if (track?.uri) {
+            // Fallback to Spotify URI
+            Linking.openURL(track.uri).catch((err) => 
+                console.error('Failed to open Spotify URI:', err)
+            );
+        }
+    };
+
     if (loading) {
         return (
             <LinearGradient colors={Colors.gradient.primary} style={styles.container}>
-                <View style={styles.content}>
+                <View style={styles.loadingContainer}>
                     <ActivityIndicator size="large" color="white" />
                     <Text style={styles.loadingText}>Loading your music...</Text>
                 </View>
@@ -97,82 +118,140 @@ export default function HomeScreen() {
         return MUSIC_GENRES.find(g => g.id === genreId) || { name: genreId, emoji: '🎵' };
     };
 
+    // Helper function to format time in MM:SS
+    const formatTime = (ms) => {
+        const totalSeconds = Math.floor(ms / 1000);
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+    };
+
     return (
         <LinearGradient colors={Colors.gradient.primary} style={styles.container}>
             <ScrollView style={styles.scrollView} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-                {/* Header */}
-                <Text style={[styles.title, styles.titleText]}>Home</Text>
-                
-                {/* User Profile Card */}
+                {/* Header with Greeting and Profile Picture */}
                 {userData && (
-                    <View style={styles.profileCard}>
-                        <View style={styles.profileHeader}>
+                    <View style={styles.headerContainer}>
+                        <Text style={styles.greeting}>
+                            Welcome, {userData.displayName || user?.displayName || 'User'}
+                        </Text>
+                        <View style={styles.headerRightContainer}>
+                            <TouchableOpacity activeOpacity={0.6} style={styles.notificationButton}>
+                                <FontAwesome5 name="bell" size={24} color="white" />
+                            </TouchableOpacity>
                             {userData.profilePicture ? (
                                 <Image 
                                     source={{ uri: userData.profilePicture }} 
-                                    style={styles.profileImage}
+                                    style={styles.headerProfilePic}
                                 />
                             ) : (
-                                <View style={styles.profileImagePlaceholder}>
-                                    <Ionicons name="person" size={40} color="white" />
+                                <View style={[styles.headerProfilePic, styles.profileImagePlaceholder]}>
+                                    <Ionicons name="person" size={24} color="white" />
                                 </View>
                             )}
-                            <View style={styles.profileInfo}>
-                                <Text style={styles.profileName}>{userData.displayName || 'User'}</Text>
-                                <Text style={styles.profileEmail}>{userData.email}</Text>
-                                {userData.linked?.spotify?.connected && (
-                                    <View style={styles.spotifyBadge}>
-                                        <Ionicons name="musical-notes" size={14} color="#1DB954" />
-                                        <Text style={styles.spotifyBadgeText}>Spotify Connected</Text>
+                        </View>
+                    </View>
+                )}
+
+                {/* Tab Switcher */}
+                <View style={styles.tabContainer}>
+                    <TouchableOpacity 
+                        style={[styles.tabButton, activeTab === 'listening' && styles.tabButtonActive]}
+                        onPress={() => setActiveTab('listening')}
+                        activeOpacity={0.7}
+                    >
+                        <Text style={styles.tabButtonText}>Listening</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity 
+                        style={[styles.tabButton, activeTab === 'library' && styles.tabButtonActive]}
+                        onPress={() => setActiveTab('library')}
+                        activeOpacity={0.7}
+                    >
+                        <Text style={styles.tabButtonText}>Library</Text>
+                    </TouchableOpacity>
+                </View>
+
+                {/* Listening Tab - Music Player */}
+                {activeTab === 'listening' && homeSnapshot && (
+                    <>
+                        {(() => {
+                            // Get the most recent track or top track as fallback
+                            const track = homeSnapshot.recentlyPlayed && homeSnapshot.recentlyPlayed.length > 0
+                                ? homeSnapshot.recentlyPlayed[0].track
+                                : homeSnapshot.topTracks && homeSnapshot.topTracks.length > 0
+                                ? homeSnapshot.topTracks[0]
+                                : null;
+
+                            if (!track) {
+                                return (
+                                    <View style={styles.emptyState}>
+                                        <Ionicons name="musical-notes-outline" size={60} color="rgba(255,255,255,0.3)" />
+                                        <Text style={styles.emptyStateTitle}>No Recent Music</Text>
+                                        <Text style={styles.description}>
+                                            Start listening on Spotify to see your music here
+                                        </Text>
                                     </View>
-                                )}
-                            </View>
-                        </View>
-                    </View>
-                )}
+                                );
+                            }
 
-                {/* Spotify Profile Info */}
-                {userData?.spotify && (
-                    <View style={styles.card}>
-                        <View style={styles.cardHeader}>
-                            <FontAwesome name="spotify" size={24} color="#1DB954" />
-                            <Text style={styles.cardTitle}>Spotify Profile</Text>
-                        </View>
-                        <View style={styles.spotifyInfo}>
-                            {userData.spotify.displayName && (
-                                <View style={styles.infoRow}>
-                                    <Text style={styles.infoLabel}>Display Name:</Text>
-                                    <Text style={styles.infoValue}>{userData.spotify.displayName}</Text>
-                                </View>
-                            )}
-                            {userData.spotify.product && (
-                                <View style={styles.infoRow}>
-                                    <Text style={styles.infoLabel}>Account Type:</Text>
-                                    <Text style={[styles.infoValue, styles.premiumText]}>
-                                        {userData.spotify.product.toUpperCase()}
+                            const duration = track.durationMs || 0;
+                            const progress = 0.3; // Static 30% progress for now
+                            const elapsed = duration * progress;
+
+                            return (
+                                <View style={styles.playerContainer}>
+                                    {/* Album Artwork */}
+                                    {track.album?.images && track.album.images.length > 0 && track.album.images[0]?.url ? (
+                                        <Image 
+                                            source={{ uri: track.album.images[0].url }} 
+                                            style={styles.albumArtwork}
+                                        />
+                                    ) : (
+                                        <View style={[styles.albumArtwork, { backgroundColor: 'rgba(255, 255, 255, 0.15)', justifyContent: 'center', alignItems: 'center' }]}>
+                                            <Ionicons name="musical-note" size={100} color="white" />
+                                        </View>
+                                    )}
+
+                                    {/* Track Info */}
+                                    <Text style={styles.trackTitle} numberOfLines={2}>
+                                        {track.name}
                                     </Text>
+                                    <Text style={styles.trackArtist} numberOfLines={1}>
+                                        {track.artistNames?.join(', ') || 'Unknown Artist'}
+                                    </Text>
+
+                                    {/* Progress Bar */}
+                                    <View style={styles.progressBarContainer}>
+                                        <View style={styles.progressBar}>
+                                            <View style={[styles.progressBarFill, { width: `${progress * 100}%` }]} />
+                                        </View>
+                                        <View style={styles.progressTimeContainer}>
+                                            <Text style={styles.progressTime}>{formatTime(elapsed)}</Text>
+                                            <Text style={styles.progressTime}>{formatTime(duration)}</Text>
+                                        </View>
+                                    </View>
+
+                                    {/* Play Button */}
+                                    <TouchableOpacity 
+                                        style={styles.playButton}
+                                        activeOpacity={0.8}
+                                        onPress={() => handlePlayOnSpotify(track)}
+                                    >
+                                        <Ionicons name="play" size={32} color="white" />
+                                    </TouchableOpacity>
                                 </View>
-                            )}
-                            {userData.spotify.country && (
-                                <View style={styles.infoRow}>
-                                    <Text style={styles.infoLabel}>Country:</Text>
-                                    <Text style={styles.infoValue}>{userData.spotify.country}</Text>
-                                </View>
-                            )}
-                            {userData.spotify.followersTotal !== null && userData.spotify.followersTotal !== undefined && (
-                                <View style={styles.infoRow}>
-                                    <Text style={styles.infoLabel}>Followers:</Text>
-                                    <Text style={styles.infoValue}>{userData.spotify.followersTotal}</Text>
-                                </View>
-                            )}
-                        </View>
-                    </View>
+                            );
+                        })()}
+                    </>
                 )}
 
+                {/* Library Tab - All Content */}
+                {activeTab === 'library' && (
+                <>
                 {/* Favorite Genres */}
                 {userData?.favoriteGenres && userData.favoriteGenres.length > 0 && (
-                    <View style={styles.section}>
-                        <Text style={styles.sectionTitle}>Your Favorite Genres</Text>
+                    <View style={styles.librarySection}>
+                        <Text style={styles.firstSectionTitle}>Your Favorite Genres</Text>
                         <ScrollView 
                             horizontal 
                             showsHorizontalScrollIndicator={false}
@@ -207,62 +286,63 @@ export default function HomeScreen() {
                         {homeSnapshot.topArtists && homeSnapshot.topArtists.length > 0 && (
                             <View style={styles.section}>
                                 <Text style={styles.sectionTitle}>Your Top Artists</Text>
-                                <FlatList
-                                    data={homeSnapshot.topArtists.slice(0, 10)}
-                                    horizontal
-                                    showsHorizontalScrollIndicator={false}
-                                    contentContainerStyle={styles.horizontalList}
-                                    keyExtractor={(item) => item.id}
-                                    renderItem={({ item: artist, index }) => (
-                                        <TouchableOpacity style={styles.artistCard} activeOpacity={0.8}>
-                                            <View style={styles.artistCardImageContainer}>
+                                <View style={styles.verticalList}>
+                                    {homeSnapshot.topArtists.slice(0, 10).map((artist, index) => (
+                                        <TouchableOpacity key={artist.id} style={styles.artistCardVertical} activeOpacity={0.8}>
+                                            {/* Rank Number */}
+                                            <Text style={styles.artistRankNumber}>{index + 1}</Text>
+                                            
+                                            {/* Artist Image */}
+                                            <View style={styles.artistCardImageVertical}>
                                                 {artist.images && artist.images.length > 0 && artist.images[0]?.url ? (
                                                     <Image 
                                                         source={{ uri: artist.images[0].url }} 
-                                                        style={styles.artistCardImage}
+                                                        style={styles.artistImageVertical}
                                                     />
                                                 ) : (
-                                                    <View style={styles.artistCardImagePlaceholder}>
-                                                        <Ionicons name="person" size={50} color="white" />
+                                                    <View style={styles.artistImagePlaceholderVertical}>
+                                                        <Ionicons name="person" size={30} color="white" />
                                                     </View>
                                                 )}
-                                                <LinearGradient
-                                                    colors={['transparent', 'rgba(0,0,0,0.8)']}
-                                                    style={styles.artistCardGradient}
-                                                >
-                                                    <View style={styles.artistCardRank}>
-                                                        <Text style={styles.artistCardRankText}>#{index + 1}</Text>
-                                                    </View>
-                                                </LinearGradient>
                                             </View>
-                                            <View style={styles.artistCardInfo}>
-                                                <Text style={styles.artistCardName} numberOfLines={1}>
+                                            
+                                            {/* Artist Info */}
+                                            <View style={styles.artistInfoVertical}>
+                                                <Text style={styles.artistNameVertical} numberOfLines={1}>
                                                     {artist.name}
                                                 </Text>
                                                 {artist.genres && artist.genres.length > 0 && (
-                                                    <Text style={styles.artistCardGenre} numberOfLines={1}>
+                                                    <Text style={styles.artistGenreVertical} numberOfLines={1}>
                                                         {artist.genres[0]}
                                                     </Text>
                                                 )}
-                                                {artist.popularity && (
-                                                    <View style={styles.artistCardPopularity}>
-                                                        <Ionicons name="flame" size={12} color="#FF6B6B" />
-                                                        <Text style={styles.artistCardPopularityText}>
-                                                            {artist.popularity}
-                                                        </Text>
-                                                    </View>
-                                                )}
                                             </View>
+                                            
+                                            {/* Popularity */}
+                                            {artist.popularity && (
+                                                <View style={styles.artistPopularityVertical}>
+                                                    <Ionicons name="flame" size={14} color="#FF6B6B" />
+                                                    <Text style={styles.artistPopularityTextVertical}>
+                                                        {artist.popularity}
+                                                    </Text>
+                                                </View>
+                                            )}
                                         </TouchableOpacity>
-                                    )}
-                                />
+                                    ))}
+                                </View>
                             </View>
                         )}
 
                         {/* Top Tracks */}
                         {homeSnapshot.topTracks && homeSnapshot.topTracks.length > 0 && (
                             <View style={styles.section}>
-                                <Text style={styles.sectionTitle}>Your Top Tracks</Text>
+                                <View style={styles.sectionHeader}>
+                                    <Text style={styles.sectionTitle}>Your Top Tracks</Text>
+                                    <TouchableOpacity style={styles.seeMoreButton} activeOpacity={0.7}>
+                                        <Text style={styles.seeMoreText}>See More</Text>
+                                        <Ionicons name="chevron-forward" size={16} color="white" />
+                                    </TouchableOpacity>
+                                </View>
                                 <FlatList
                                     data={homeSnapshot.topTracks.slice(0, 10)}
                                     horizontal
@@ -316,7 +396,13 @@ export default function HomeScreen() {
                         {/* Recently Played */}
                         {homeSnapshot.recentlyPlayed && homeSnapshot.recentlyPlayed.length > 0 && (
                             <View style={styles.section}>
-                                <Text style={styles.sectionTitle}>Recently Played</Text>
+                                <View style={styles.sectionHeader}>
+                                    <Text style={styles.sectionTitle}>Recently Played</Text>
+                                    <TouchableOpacity style={styles.seeMoreButton} activeOpacity={0.7}>
+                                        <Text style={styles.seeMoreText}>See More</Text>
+                                        <Ionicons name="chevron-forward" size={16} color="white" />
+                                    </TouchableOpacity>
+                                </View>
                                 <FlatList
                                     data={homeSnapshot.recentlyPlayed}
                                     horizontal
@@ -351,45 +437,16 @@ export default function HomeScreen() {
                             </View>
                         )}
 
-                        {/* Currently Playing */}
-                        {homeSnapshot.currentlyPlaying && (
-                            <View style={styles.section}>
-                                <Text style={styles.sectionTitle}>Now Playing</Text>
-                                <TouchableOpacity style={styles.nowPlayingCard} activeOpacity={0.8}>
-                                    <View style={styles.nowPlayingImageContainer}>
-                                        {homeSnapshot.currentlyPlaying.track.album?.images && homeSnapshot.currentlyPlaying.track.album.images.length > 0 ? (
-                                            <Image 
-                                                source={{ uri: homeSnapshot.currentlyPlaying.track.album.images[0].url }} 
-                                                style={styles.nowPlayingImage}
-                                            />
-                                        ) : (
-                                            <View style={styles.nowPlayingImagePlaceholder}>
-                                                <Ionicons name="musical-notes" size={60} color="white" />
-                                            </View>
-                                        )}
-                                        {homeSnapshot.currentlyPlaying.isPlaying && (
-                                            <View style={styles.nowPlayingBadge}>
-                                                <Ionicons name="play" size={16} color="#1DB954" />
-                                                <Text style={styles.nowPlayingBadgeText}>Playing</Text>
-                                            </View>
-                                        )}
-                                    </View>
-                                    <View style={styles.nowPlayingInfo}>
-                                        <Text style={styles.nowPlayingName} numberOfLines={2}>
-                                            {homeSnapshot.currentlyPlaying.track.name}
-                                        </Text>
-                                        <Text style={styles.nowPlayingArtist} numberOfLines={1}>
-                                            {homeSnapshot.currentlyPlaying.track.artistNames?.join(', ')}
-                                        </Text>
-                                    </View>
-                                </TouchableOpacity>
-                            </View>
-                        )}
-
                         {/* Saved Tracks */}
                         {homeSnapshot.savedTracks && homeSnapshot.savedTracks.length > 0 && (
                             <View style={styles.section}>
-                                <Text style={styles.sectionTitle}>Your Liked Songs</Text>
+                                <View style={styles.sectionHeader}>
+                                    <Text style={styles.sectionTitle}>Your Liked Songs</Text>
+                                    <TouchableOpacity style={styles.seeMoreButton} activeOpacity={0.7}>
+                                        <Text style={styles.seeMoreText}>See More</Text>
+                                        <Ionicons name="chevron-forward" size={16} color="white" />
+                                    </TouchableOpacity>
+                                </View>
                                 <FlatList
                                     data={homeSnapshot.savedTracks}
                                     horizontal
@@ -435,45 +492,77 @@ export default function HomeScreen() {
                         {/* Playlists */}
                         {homeSnapshot.playlists && homeSnapshot.playlists.length > 0 && (
                             <View style={styles.section}>
-                                <Text style={styles.sectionTitle}>Your Playlists</Text>
-                                <FlatList
-                                    data={homeSnapshot.playlists}
-                                    horizontal
-                                    showsHorizontalScrollIndicator={false}
-                                    contentContainerStyle={styles.horizontalList}
-                                    keyExtractor={(item) => item.id}
-                                    renderItem={({ item: playlist }) => (
-                                        <TouchableOpacity style={styles.playlistCard} activeOpacity={0.8}>
-                                            <View style={styles.playlistCardImageContainer}>
-                                                {playlist.images && playlist.images.length > 0 && playlist.images[0]?.url ? (
-                                                    <Image 
-                                                        source={{ uri: playlist.images[0].url }} 
-                                                        style={styles.playlistCardImage}
-                                                    />
-                                                ) : (
-                                                    <View style={styles.playlistCardImagePlaceholder}>
-                                                        <Ionicons name="list" size={50} color="white" />
+                                <View style={styles.sectionHeader}>
+                                    <Text style={styles.sectionTitle}>Your Playlists</Text>
+                                    <TouchableOpacity style={styles.seeMoreButton} activeOpacity={0.7}>
+                                        <Text style={styles.seeMoreText}>See More</Text>
+                                        <Ionicons name="chevron-forward" size={16} color="white" />
+                                    </TouchableOpacity>
+                                </View>
+                                <View style={styles.playlistCarouselContainer}>
+                                    <FlatList
+                                        data={homeSnapshot.playlists}
+                                        horizontal
+                                        pagingEnabled
+                                        showsHorizontalScrollIndicator={false}
+                                        snapToAlignment="center"
+                                        decelerationRate="fast"
+                                        onScroll={handlePlaylistScroll}
+                                        scrollEventThrottle={16}
+                                        keyExtractor={(item) => item.id}
+                                        renderItem={({ item: playlist }) => (
+                                            <View style={styles.playlistCardFullWidth}>
+                                                <TouchableOpacity style={styles.playlistCardContent} activeOpacity={0.8}>
+                                                    <View style={styles.playlistCardImageFullWidth}>
+                                                        {playlist.images && playlist.images.length > 0 && playlist.images[0]?.url ? (
+                                                            <Image 
+                                                                source={{ uri: playlist.images[0].url }} 
+                                                                style={styles.playlistCardImageFull}
+                                                            />
+                                                        ) : (
+                                                            <View style={styles.playlistCardImagePlaceholderFull}>
+                                                                <Ionicons name="list" size={80} color="white" />
+                                                            </View>
+                                                        )}
                                                     </View>
-                                                )}
+                                                    <View style={styles.playlistCardInfoFull}>
+                                                        <Text style={styles.playlistCardNameFull} numberOfLines={2}>
+                                                            {playlist.name}
+                                                        </Text>
+                                                        <Text style={styles.playlistCardTracksFull}>
+                                                            {playlist.tracksTotal} {playlist.tracksTotal === 1 ? 'track' : 'tracks'}
+                                                        </Text>
+                                                    </View>
+                                                </TouchableOpacity>
                                             </View>
-                                            <View style={styles.playlistCardInfo}>
-                                                <Text style={styles.playlistCardName} numberOfLines={2}>
-                                                    {playlist.name}
-                                                </Text>
-                                                <Text style={styles.playlistCardTracks}>
-                                                    {playlist.tracksTotal} {playlist.tracksTotal === 1 ? 'track' : 'tracks'}
-                                                </Text>
-                                            </View>
-                                        </TouchableOpacity>
-                                    )}
-                                />
+                                        )}
+                                    />
+                                    {/* Pagination Indicators */}
+                                    <View style={styles.paginationContainer}>
+                                        {homeSnapshot.playlists.map((_, index) => (
+                                            <View
+                                                key={index}
+                                                style={[
+                                                    styles.paginationDot,
+                                                    index === currentPlaylistIndex && styles.paginationDotActive
+                                                ]}
+                                            />
+                                        ))}
+                                    </View>
+                                </View>
                             </View>
                         )}
 
                         {/* Followed Artists */}
                         {homeSnapshot.followedArtists && homeSnapshot.followedArtists.length > 0 && (
                             <View style={styles.section}>
-                                <Text style={styles.sectionTitle}>Artists You Follow</Text>
+                                <View style={styles.sectionHeader}>
+                                    <Text style={styles.sectionTitle}>Artists You Follow</Text>
+                                    <TouchableOpacity style={styles.seeMoreButton} activeOpacity={0.7}>
+                                        <Text style={styles.seeMoreText}>See More</Text>
+                                        <Ionicons name="chevron-forward" size={16} color="white" />
+                                    </TouchableOpacity>
+                                </View>
                                 <FlatList
                                     data={homeSnapshot.followedArtists}
                                     horizontal
@@ -516,7 +605,13 @@ export default function HomeScreen() {
                         {/* Saved Albums */}
                         {homeSnapshot.savedAlbums && homeSnapshot.savedAlbums.length > 0 && (
                             <View style={styles.section}>
-                                <Text style={styles.sectionTitle}>Your Saved Albums</Text>
+                                <View style={styles.sectionHeader}>
+                                    <Text style={styles.sectionTitle}>Your Saved Albums</Text>
+                                    <TouchableOpacity style={styles.seeMoreButton} activeOpacity={0.7}>
+                                        <Text style={styles.seeMoreText}>See More</Text>
+                                        <Ionicons name="chevron-forward" size={16} color="white" />
+                                    </TouchableOpacity>
+                                </View>
                                 <FlatList
                                     data={homeSnapshot.savedAlbums}
                                     horizontal
@@ -557,7 +652,13 @@ export default function HomeScreen() {
                         {/* Recommendations */}
                         {homeSnapshot.recommendations && homeSnapshot.recommendations.length > 0 && (
                             <View style={styles.section}>
-                                <Text style={styles.sectionTitle}>Recommended For You</Text>
+                                <View style={styles.sectionHeader}>
+                                    <Text style={styles.sectionTitle}>Recommended For You</Text>
+                                    <TouchableOpacity style={styles.seeMoreButton} activeOpacity={0.7}>
+                                        <Text style={styles.seeMoreText}>See More</Text>
+                                        <Ionicons name="chevron-forward" size={16} color="white" />
+                                    </TouchableOpacity>
+                                </View>
                                 <FlatList
                                     data={homeSnapshot.recommendations}
                                     horizontal
@@ -601,40 +702,9 @@ export default function HomeScreen() {
                         )}
                     </>
                 )}
-
-                {/* Account Stats */}
-                {userData && (
-                    <View style={styles.card}>
-                        <Text style={styles.cardTitle}>Account Info</Text>
-                        <View style={styles.statsContainer}>
-                            <View style={styles.statItem}>
-                                <Ionicons name="calendar-outline" size={24} color={Colors.secondary} />
-                                <Text style={styles.statLabel}>Member Since</Text>
-                                <Text style={styles.statValue}>
-                                    {userData.createdAt ? new Date(userData.createdAt.toDate()).toLocaleDateString() : 'N/A'}
-                                </Text>
-                            </View>
-                            {userData.linked?.spotify?.connectedAt && (
-                                <View style={styles.statItem}>
-                                    <Ionicons name="musical-notes" size={24} color="#1DB954" />
-                                    <Text style={styles.statLabel}>Spotify Connected</Text>
-                                    <Text style={styles.statValue}>
-                                        {new Date(userData.linked.spotify.connectedAt.toDate()).toLocaleDateString()}
-                                    </Text>
-                                </View>
-                            )}
-                            {userData.status?.lastSyncAt && (
-                                <View style={styles.statItem}>
-                                    <Ionicons name="sync-outline" size={24} color={Colors.secondary} />
-                                    <Text style={styles.statLabel}>Last Sync</Text>
-                                    <Text style={styles.statValue}>
-                                        {new Date(userData.status.lastSyncAt.toDate()).toLocaleDateString()}
-                                    </Text>
-                                </View>
-                            )}
-                        </View>
-                    </View>
+                </>
                 )}
+
             </ScrollView>
 
             {/* Profile Setup Overlay */}
@@ -670,6 +740,125 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
         color: "white",
         fontFamily: 'InstrumentSerif-Regular',
+    },
+    // Header Styles
+    headerContainer: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 10,
+    },
+    greeting: {
+        fontSize: 28,
+        fontWeight: 'bold',
+        color: 'white',
+        fontFamily: 'InstrumentSerif-Regular',
+        flex: 1,
+    },
+    headerRightContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+    },
+    notificationButton: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.2)',
+    },
+    headerProfilePic: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        borderWidth: 2,
+        borderColor: Colors.secondary,
+    },
+    // Tab Styles
+    tabContainer: {
+        flexDirection: 'row',
+        justifyContent: 'center',
+        marginBottom: 0,
+        gap: 15,
+        marginTop: 10,
+    },
+    tabButton: {
+        paddingVertical: 12,
+        paddingHorizontal: 30,
+        borderRadius: 25,
+        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    },
+    tabButtonActive: {
+        backgroundColor: Colors.secondary,
+    },
+    tabButtonText: {
+        fontSize: 16,
+        fontWeight: '600',
+        color: 'white',
+        fontFamily: 'InstrumentSerif-Regular',
+    },
+    // Music Player Styles
+    playerContainer: {
+        alignItems: 'center',
+        paddingVertical: 30,
+        paddingHorizontal: 20,
+    },
+    albumArtwork: {
+        width: 300,
+        height: 300,
+        borderRadius: 20,
+        marginBottom: 20,
+    },
+    trackTitle: {
+        fontSize: 28,
+        fontWeight: 'bold',
+        color: 'white',
+        fontFamily: 'InstrumentSerif-Regular',
+        marginBottom: 8,
+        textAlign: 'center',
+    },
+    trackArtist: {
+        fontSize: 18,
+        color: 'rgba(255, 255, 255, 0.7)',
+        fontFamily: 'Inter-VariableFont',
+        marginBottom: 40,
+        textAlign: 'center',
+    },
+    progressBarContainer: {
+        width: '100%',
+        marginBottom: 0,
+    },
+    progressBar: {
+        height: 6,
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        borderRadius: 3,
+        overflow: 'hidden',
+    },
+    progressBarFill: {
+        height: '100%',
+        backgroundColor: Colors.secondary,
+    },
+    progressTimeContainer: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        marginTop: 8,
+    },
+    progressTime: {
+        fontSize: 12,
+        color: 'rgba(255, 255, 255, 0.6)',
+        fontFamily: 'Inter-VariableFont',
+    },
+    playButton: {
+        width: 70,
+        height: 70,
+        borderRadius: 35,
+        backgroundColor: Colors.secondary,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginTop: 10,
     },
     // Profile Card Styles
     profileCard: {
@@ -827,6 +1016,11 @@ const styles = StyleSheet.create({
         fontFamily: 'Inter-VariableFont',
         paddingHorizontal: 40,
     },
+    loadingContainer: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
     loadingText: {
         color: "white",
         marginTop: 16,
@@ -837,27 +1031,120 @@ const styles = StyleSheet.create({
     section: {
         marginBottom: 30,
     },
+    sectionHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginTop: 30,
+        marginBottom: 15,
+        paddingLeft: 5,
+        paddingRight: 5,
+    },
+    firstSectionTitle: {
+        fontSize: 26,
+        fontWeight: 'bold',
+        color: 'white',
+        fontFamily: 'InstrumentSerif-Regular',
+        marginTop: 25,
+    },
     sectionTitle: {
         fontSize: 26,
         fontWeight: 'bold',
         color: 'white',
-        marginBottom: 15,
-        paddingLeft: 5,
         fontFamily: 'InstrumentSerif-Regular',
+    },
+    seeMoreButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    seeMoreText: {
+        fontSize: 14,
+        color: 'white',
+        opacity: 0.7,
+        fontFamily: 'Inter-VariableFont',
     },
     horizontalList: {
         paddingLeft: 5,
         paddingRight: 20,
+        paddingBottom: 30,
+        paddingTop: 20,
+    },
+    verticalList: {
+        gap: 12,
+    },
+    // Artist Card Styles (Vertical)
+    artistCardVertical: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingBottom: 10,
+        paddingTop: 10,
+    },
+    artistRankNumber: {
+        fontSize: 30,
+        fontWeight: 'bold',
+        color: Colors.secondary,
+        fontFamily: 'InstrumentSerif-Regular',
+        width: 40,
+        textAlign: 'left',
+    },
+    artistCardImageVertical: {
+        width: 60,
+        height: 60,
+        borderRadius: 30,
+        overflow: 'hidden',
+        marginRight: 12,
+    },
+    artistImageVertical: {
+        width: '100%',
+        height: '100%',
+    },
+    artistImagePlaceholderVertical: {
+        width: '100%',
+        height: '100%',
+        backgroundColor: 'rgba(255, 255, 255, 0.15)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    artistInfoVertical: {
+        flex: 1,
+        justifyContent: 'center',
+    },
+    artistNameVertical: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: 'white',
+        fontFamily: 'Inter-VariableFont',
+        marginBottom: 4,
+    },
+    artistGenreVertical: {
+        fontSize: 13,
+        color: 'rgba(255, 255, 255, 0.6)',
+        fontFamily: 'Inter-VariableFont',
+    },
+    artistPopularityVertical: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(255, 107, 107, 0.2)',
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 12,
+        gap: 5,
+    },
+    artistPopularityTextVertical: {
+        color: '#FF6B6B',
+        fontSize: 13,
+        fontWeight: 'bold',
+        fontFamily: 'Inter-VariableFont',
     },
     // Artist Card Styles (Horizontal)
     artistCard: {
         width: width * 0.42,
         marginRight: 15,
         backgroundColor: 'rgba(255, 255, 255, 0.1)',
-        borderRadius: 20,
+        borderRadius: 0,
         overflow: 'hidden',
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.15)',
+        borderWidth: 0,
     },
     artistCardImageContainer: {
         position: 'relative',
@@ -929,6 +1216,9 @@ const styles = StyleSheet.create({
         fontSize: 11,
         fontWeight: 'bold',
         fontFamily: 'Inter-VariableFont',
+    },
+    librarySection: {
+        marginBottom: 0,
     },
     // Track Card Styles (Horizontal)
     trackCard: {
@@ -1075,7 +1365,73 @@ const styles = StyleSheet.create({
         fontFamily: 'Inter-VariableFont',
         textAlign: 'center',
     },
-    // Playlist Card Styles
+    // Playlist Card Styles (Full Width)
+    playlistCarouselContainer: {
+        marginTop: 10,
+    },
+    playlistCardFullWidth: {
+        width: width - 30,
+    },
+    playlistCardContent: {
+        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+        borderTopLeftRadius: 30,
+        borderTopRightRadius: 20,
+        borderBottomLeftRadius: 20,
+        borderBottomRightRadius: 20,    
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.15)',
+    },
+    playlistCardImageFullWidth: {
+        width: '100%',
+        height: 200,
+    },
+    playlistCardImageFull: {
+        width: '100%',
+        height: '100%',
+    },
+    playlistCardImagePlaceholderFull: {
+        width: '100%',
+        height: '100%',
+        backgroundColor: 'rgba(155, 101, 226, 0.3)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    playlistCardInfoFull: {
+        padding: 20,
+        alignItems: 'center',
+    },
+    playlistCardNameFull: {
+        fontSize: 22,
+        fontWeight: 'bold',
+        color: 'white',
+        fontFamily: 'InstrumentSerif-Regular',
+        marginBottom: 8,
+        textAlign: 'center',
+    },
+    playlistCardTracksFull: {
+        fontSize: 16,
+        color: 'rgba(255, 255, 255, 0.7)',
+        fontFamily: 'Inter-VariableFont',
+    },
+    paginationContainer: {
+        flexDirection: 'row',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginTop: 20,
+        gap: 8,
+    },
+    paginationDot: {
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    },
+    paginationDotActive: {
+        width: 24,
+        backgroundColor: Colors.secondary,
+    },
+    // Playlist Card Styles (Original - kept for other sections if needed)
     playlistCard: {
         width: width * 0.42,
         marginRight: 15,
