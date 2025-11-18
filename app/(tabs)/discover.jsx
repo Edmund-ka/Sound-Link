@@ -1,19 +1,70 @@
+import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { doc, onSnapshot } from 'firebase/firestore';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { IconSymbol } from '../../components/ui/icon-symbol.jsx';
 import { Colors } from '../../constants/Colors.js';
+import { useAuth } from '../../hooks/useAuth.js';
+import { db } from '../../utils/firebase.js';
 
 export default function DiscoverScreen() {
-    const [selectedGenre, setSelectedGenre] = useState(null);
+    const { user } = useAuth();
+    const [searchExpanded, setSearchExpanded] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [userData, setUserData] = useState(null);
+    const searchInputRef = useRef(null);
+    const searchHeight = useRef(new Animated.Value(0)).current;
 
-    const genres = [
-        'Pop', 'Rock', 'Hip-Hop', 'Electronic', 'Jazz', 'Classical', 
-        'Country', 'R&B', 'Reggae', 'Blues', 'Folk', 'Alternative'
-    ];
+    useEffect(() => {
+        if (!user?.uid) return;
 
-    const handleGenrePress = (genre) => {
-        setSelectedGenre(selectedGenre === genre ? null : genre);
+        // Subscribe to user document for real-time updates
+        const userRef = doc(db, 'users', user.uid);
+        const unsubscribe = onSnapshot(userRef, (snap) => {
+            const data = snap.data();
+            setUserData(data);
+        }, (error) => {
+            console.error('Error fetching user data:', error);
+        });
+
+        return () => unsubscribe();
+    }, [user]);
+
+    const toggleSearch = () => {
+        if (searchExpanded) {
+            // Close search
+            setSearchQuery('');
+            Animated.timing(searchHeight, {
+                toValue: 0,
+                duration: 300,
+                useNativeDriver: false,
+            }).start(() => {
+                setSearchExpanded(false);
+            });
+        } else {
+            // Open search
+            setSearchExpanded(true);
+            Animated.timing(searchHeight, {
+                toValue: 60,
+                duration: 300,
+                useNativeDriver: false,
+            }).start(() => {
+                searchInputRef.current?.focus();
+            });
+        }
+    };
+
+    const collapseSearch = () => {
+        setSearchQuery('');
+        Animated.timing(searchHeight, {
+            toValue: 0,
+            duration: 300,
+            useNativeDriver: false,
+        }).start(() => {
+            setSearchExpanded(false);
+        });
     };
 
     return (
@@ -25,15 +76,49 @@ export default function DiscoverScreen() {
                 <View style={styles.header}>
                     <Text style={styles.headertext}>Discover</Text>
                     <View style={styles.userandsearch}>
-                        <TouchableOpacity style={styles.iconButton}>
-                            <Image source={require("../../assets/images/discover/searchicon.png")} style={styles.iconImage}/>
+                        <TouchableOpacity 
+                            style={[styles.iconButton, searchExpanded && styles.iconButtonActive]} 
+                            onPress={toggleSearch}
+                        >
+                            <IconSymbol name="magnifyingglass" size={24} color="white" />
                         </TouchableOpacity>
-                        <TouchableOpacity style={[styles.iconButton, styles.iconButtonSpacing]}>
-                            <Image source={require("../../assets/images/discover/profileicon-removebg-preview.png")} style={styles.iconImage}/>
+                        <TouchableOpacity 
+                            style={[styles.iconButton, styles.iconButtonSpacing]}
+                            onPress={() => router.push('/(tabs)/profile')}
+                        >
+                            {userData?.profilePicture && (
+                                <Image source={{ uri: userData.profilePicture }} style={styles.iconImage} />
+                            )}
                         </TouchableOpacity>
                     </View>
                 </View>
             </View>
+
+            {/* Search Bar - Appears below header when expanded */}
+            <Animated.View style={[styles.searchBarContainer, { height: searchHeight, opacity: searchHeight.interpolate({ inputRange: [0, 60], outputRange: [0, 1] }) }]}>
+                <View style={styles.searchInputContainer}>
+                    <IconSymbol name="magnifyingglass" size={20} color="rgba(255, 255, 255, 0.6)" />
+                    <TextInput
+                        ref={searchInputRef}
+                        style={styles.searchInput}
+                        placeholder="Search discover..."
+                        placeholderTextColor="rgba(255, 255, 255, 0.5)"
+                        value={searchQuery}
+                        onChangeText={setSearchQuery}
+                        returnKeyType="search"
+                        editable={searchExpanded}
+                        pointerEvents={searchExpanded ? 'auto' : 'none'}
+                    />
+                    <TouchableOpacity 
+                        onPress={collapseSearch} 
+                        style={styles.closeButton}
+                        disabled={!searchExpanded}
+                    >
+                        <Ionicons name="close" size={20} color="white" />
+                    </TouchableOpacity>
+                </View>
+            </Animated.View>
+
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
 
         {/* Add Random Users */}
@@ -75,29 +160,6 @@ export default function DiscoverScreen() {
                     <Text style={styles.cardText}>User</Text>
                 </View>
             </TouchableOpacity>
-        </ScrollView>
-
-        {/* Genre Bar */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.genreScroll}>
-            {genres.map((genre, index) => (
-                <TouchableOpacity 
-                    key={index} 
-                    style={styles.genreButton}
-                    onPress={() => handleGenrePress(genre)}
-                >
-                    <View style={[
-                        styles.genre, 
-                        selectedGenre === genre && styles.genreSelected
-                    ]}>
-                        <Text style={[
-                            styles.genretext,
-                            selectedGenre === genre && styles.genretextSelected
-                        ]}>
-                            {genre}
-                        </Text>
-                    </View>
-                </TouchableOpacity>
-            ))}
         </ScrollView>
 
         {/* Top Artists */}
@@ -363,23 +425,58 @@ const styles = StyleSheet.create({
     },
     headertext: {
         color: 'white',
-        fontSize: 48,
+        fontSize: 30,
+        fontWeight: 'bold',
         fontFamily: 'InstrumentSerif-Regular',
-        letterSpacing: -0.5,
     },
     userandsearch: {
         flexDirection: 'row',
         alignItems: 'center',
     },
     iconButton: {
-        padding: 8,
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    iconButtonActive: {
+        backgroundColor: Colors.secondary,
     },
     iconButtonSpacing: {
-        marginLeft: 4,
+        marginLeft: 15,
     },
     iconImage: {
-        width: 50,
-        height: 50,
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+    },
+    searchBarContainer: {
+        paddingHorizontal: 20,
+        marginTop: 10,
+        marginBottom: 0,
+        overflow: 'hidden',
+    },
+    searchInputContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        borderRadius: 25,
+        paddingHorizontal: 15,
+        paddingVertical: 15,
+        gap: 10,
+        marginTop: 0,
+    },
+    searchInput: {
+        flex: 1,
+        color: 'white',
+        fontSize: 16,
+        fontFamily: 'Inter-VariableFont',
+        paddingVertical: 0,
+    },
+    closeButton: {
+        padding: 2,
     },
     sectionHeader: {
         marginTop: 32,
@@ -394,12 +491,6 @@ const styles = StyleSheet.create({
         paddingLeft: 20,
         paddingRight: 20,
         paddingVertical: 8,
-    },
-    genreScroll: {
-        paddingLeft: 20,
-        paddingRight: 20,
-        paddingVertical: 8,
-        marginTop: 8,
     },
     cardButton: {
         marginRight: 16,
@@ -422,31 +513,6 @@ const styles = StyleSheet.create({
         opacity: 0.85,
         textAlign: 'center',
         maxWidth: 110,
-    },
-    genreButton: {
-        marginRight: 10,
-    },
-    genre: {
-        minWidth: 85,
-        height: 44,
-        backgroundColor: '#9B65E2',
-        borderRadius: 22,
-        justifyContent: 'center',
-        alignItems: 'center',
-        paddingHorizontal: 18,
-    },
-    genretext: {
-        color: 'white',
-        fontFamily: 'Inter-VariableFont',
-        fontSize: 13,
-        fontWeight: '500',
-    },
-    genreSelected: {
-        backgroundColor: '#5D3A9B',
-    },
-    genretextSelected: {
-        color: 'white',
-        fontWeight: '700',
     },
     artistimage: {
         backgroundColor: 'white',

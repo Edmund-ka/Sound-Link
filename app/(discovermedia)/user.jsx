@@ -36,6 +36,11 @@ export default function UserOverlay() {
         router.replace('/(tabs)/discover');
     };
 
+    const handleAddUser = () => {
+        // TODO: Implement add user functionality
+        console.log('Add user pressed');
+    };
+
     const headerInset = insets.top + 52;
     const stickyThreshold = 40;
     const topSongs = Array.from({ length: 5 }, (_, index) => index + 1);
@@ -68,7 +73,17 @@ export default function UserOverlay() {
                 <Text style={styles.stickyHeaderTitle}>
                     {showStickyHeader ? 'Username' : ''}
                 </Text>
-                <View style={styles.stickyHeaderSpacer} />
+                <TouchableOpacity 
+                    style={styles.stickyHeaderAddButton}
+                    onPress={handleAddUser}
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                    <View style={styles.addUserIconContainer}>
+                        <Ionicons name="add" size={20} color="white" style={styles.plusIcon} />
+                        <Ionicons name="person-outline" size={28} color="white" />
+                    </View>
+                </TouchableOpacity>
             </View>
 
             <ScrollView
@@ -165,8 +180,24 @@ const styles = StyleSheet.create({
         textAlign: 'center',
         flex: 1,
     },
-    stickyHeaderSpacer: {
+    stickyHeaderAddButton: {
         width: 44,
+        paddingVertical: 8,
+        paddingLeft: 12,
+        paddingRight: 0,
+        alignItems: 'flex-end',
+        justifyContent: 'center',
+    },
+    addUserIconContainer: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        position: 'relative',
+    },
+    plusIcon: {
+        position: 'absolute',
+        top: -6,
+        left: -14,
+        zIndex: 1,
     },
     scrollView: {
         flex: 1,

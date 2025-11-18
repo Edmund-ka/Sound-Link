@@ -191,7 +191,7 @@ function EditProfileContent({ user }) {
             const blob = await response.blob();
             
             const storage = getStorage();
-            const imageRef = ref(storage, `profile-pictures/${user.uid}/${Date.now()}.jpg`);
+            const imageRef = ref(storage, `profile_pictures/${user.uid}/${Date.now()}.jpg`);
             
             await uploadBytes(imageRef, blob);
             const downloadURL = await getDownloadURL(imageRef);
