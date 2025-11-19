@@ -55,9 +55,9 @@
           "image": "./assets/images/soundLink_logo.png",
           "imageWidth": 300,
           "resizeMode": "contain",
-          "backgroundColor": "#808080",
+          "backgroundColor": "#24243E",
           "dark": {
-            "backgroundColor": "#808080"
+            "backgroundColor": "#24243E"
           }
         }
       ]
