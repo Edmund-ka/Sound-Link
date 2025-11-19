@@ -469,4 +469,796 @@ exports.refreshSpotifyToken = functions
   }
 });
 
+// Helper: Get valid access token for user
+async function getValidAccessToken(uid) {
+  const firestore = ensureInitialized();
+  const tokenRef = firestore.collection('serviceUsers').doc(uid).collection('secrets').doc('tokens');
+  const snap = await tokenRef.get();
+  
+  if (!snap.exists) {
+    throw new Error('Tokens not found');
+  }
+  
+  const { accessToken, refreshToken, expiresAt } = snap.data();
+  
+  // Check if token is expired or about to expire (within 5 minutes)
+  if (!expiresAt || Date.now() >= (expiresAt - 5 * 60 * 1000)) {
+    // Refresh token
+    const clientId = process.env.SPOTIFY_CLIENT_ID || functions.config().spotify?.client_id;
+    const clientSecret = process.env.SPOTIFY_CLIENT_SECRET || functions.config().spotify?.client_secret;
+    
+    if (!refreshToken || !clientId || !clientSecret) {
+      throw new Error('Cannot refresh token');
+    }
+    
+    const refreshed = await refreshAccessToken({ refreshToken, clientId, clientSecret });
+    const newAccessToken = refreshed.access_token;
+    const newExpiresIn = refreshed.expires_in;
+    const newExpiresAt = Date.now() + (newExpiresIn * 1000);
+    
+    await tokenRef.set({
+      accessToken: newAccessToken,
+      expiresAt: newExpiresAt,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    }, { merge: true });
+    
+    return newAccessToken;
+  }
+  
+  return accessToken;
+}
+
+// Fetch Spotify Artist by ID
+exports.fetchSpotifyArtist = functions
+  .runWith({
+    secrets: ['SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET']
+  })
+  .https.onRequest(async (req, res) => {
+    if (req.method !== 'POST') return res.status(405).send('Method Not Allowed');
+    
+    try {
+      const { uid, artistId } = req.body || {};
+      if (!uid || !artistId) return res.status(400).json({ error: 'Missing uid or artistId' });
+      
+      const accessToken = await getValidAccessToken(uid);
+      const artistData = await spotifyGet(`https://api.spotify.com/v1/artists/${artistId}`, accessToken);
+      
+      // Fetch top tracks for the artist
+      let topTracks = [];
+      try {
+        const tracksData = await spotifyGet(
+          `https://api.spotify.com/v1/artists/${artistId}/top-tracks?market=US`,
+          accessToken
+        );
+        topTracks = tracksData.tracks.slice(0, 10).map(track => ({
+          id: track.id,
+          name: track.name,
+          artistIds: track.artists.map(a => a.id),
+          artistNames: track.artists.map(a => a.name),
+          album: track.album ? {
+            id: track.album.id,
+            name: track.album.name,
+            images: track.album.images,
+          } : null,
+          previewUrl: track.preview_url,
+          externalUrls: track.external_urls,
+        }));
+      } catch (err) {
+        console.warn('Failed to fetch artist top tracks:', err.message);
+      }
+      
+      // Fetch albums for the artist
+      let albums = [];
+      try {
+        const albumsData = await spotifyGet(
+          `https://api.spotify.com/v1/artists/${artistId}/albums?market=US&limit=10&include_groups=album,single`,
+          accessToken
+        );
+        albums = albumsData.items.map(album => ({
+          id: album.id,
+          name: album.name,
+          images: album.images,
+          releaseDate: album.release_date,
+          totalTracks: album.total_tracks,
+          artistIds: album.artists.map(a => a.id),
+          artistNames: album.artists.map(a => a.name),
+          externalUrls: album.external_urls,
+        }));
+      } catch (err) {
+        console.warn('Failed to fetch artist albums:', err.message);
+      }
+      
+      return res.json({
+        id: artistData.id,
+        name: artistData.name,
+        images: artistData.images,
+        genres: artistData.genres,
+        popularity: artistData.popularity,
+        followers: artistData.followers?.total || 0,
+        externalUrls: artistData.external_urls,
+        topTracks,
+        albums,
+      });
+    } catch (err) {
+      console.error('fetchSpotifyArtist error', err?.response?.data || err);
+      return res.status(500).json({ error: 'Internal error' });
+    }
+  });
+
+// Fetch Spotify Track by ID
+exports.fetchSpotifyTrack = functions
+  .runWith({
+    secrets: ['SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET']
+  })
+  .https.onRequest(async (req, res) => {
+    if (req.method !== 'POST') return res.status(405).send('Method Not Allowed');
+    
+    try {
+      const { uid, trackId } = req.body || {};
+      if (!uid || !trackId) return res.status(400).json({ error: 'Missing uid or trackId' });
+      
+      const accessToken = await getValidAccessToken(uid);
+      const trackData = await spotifyGet(`https://api.spotify.com/v1/tracks/${trackId}`, accessToken);
+      
+      // Fetch album tracks if this is part of an album
+      let albumTracks = [];
+      if (trackData.album && trackData.album.album_type === 'album') {
+        try {
+          const albumData = await spotifyGet(
+            `https://api.spotify.com/v1/albums/${trackData.album.id}/tracks?limit=50`,
+            accessToken
+          );
+          albumTracks = albumData.items.map(item => ({
+            id: item.id,
+            name: item.name,
+            artistNames: item.artists.map(a => a.name),
+            durationMs: item.duration_ms,
+            trackNumber: item.track_number,
+            previewUrl: null, // Will be filled when fetching full track data
+          }));
+          
+          // Fetch full track data for preview URLs
+          if (albumTracks.length > 0) {
+            const trackIds = albumTracks.map(t => t.id).join(',');
+            const fullTracksData = await spotifyGet(
+              `https://api.spotify.com/v1/tracks?ids=${trackIds}`,
+              accessToken
+            );
+            fullTracksData.tracks.forEach((fullTrack, index) => {
+              if (albumTracks[index]) {
+                albumTracks[index].previewUrl = fullTrack.preview_url;
+              }
+            });
+          }
+        } catch (err) {
+          console.warn('Failed to fetch album tracks:', err.message);
+        }
+      }
+      
+      return res.json({
+        id: trackData.id,
+        name: trackData.name,
+        artistIds: trackData.artists.map(a => a.id),
+        artistNames: trackData.artists.map(a => a.name),
+        album: trackData.album ? {
+          id: trackData.album.id,
+          name: trackData.album.name,
+          images: trackData.album.images,
+          releaseDate: trackData.album.release_date,
+          totalTracks: trackData.album.total_tracks,
+          albumType: trackData.album.album_type,
+        } : null,
+        durationMs: trackData.duration_ms,
+        popularity: trackData.popularity,
+        previewUrl: trackData.preview_url,
+        externalUrls: trackData.external_urls,
+        isSingle: !trackData.album || trackData.album.album_type === 'single',
+        albumTracks: albumTracks.length > 0 ? albumTracks : null,
+      });
+    } catch (err) {
+      console.error('fetchSpotifyTrack error', err?.response?.data || err);
+      return res.status(500).json({ error: 'Internal error' });
+    }
+  });
+
+// Fetch Spotify Playlist by ID
+exports.fetchSpotifyPlaylist = functions
+  .runWith({
+    secrets: ['SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET']
+  })
+  .https.onRequest(async (req, res) => {
+    if (req.method !== 'POST') return res.status(405).send('Method Not Allowed');
+    
+    try {
+      const { uid, playlistId } = req.body || {};
+      if (!uid || !playlistId) return res.status(400).json({ error: 'Missing uid or playlistId' });
+      
+      const accessToken = await getValidAccessToken(uid);
+      const playlistData = await spotifyGet(`https://api.spotify.com/v1/playlists/${playlistId}`, accessToken);
+      
+      // Fetch all tracks (handle pagination)
+      let allTracks = [];
+      let nextUrl = playlistData.tracks.next;
+      
+      // Add initial tracks
+      if (playlistData.tracks.items) {
+        allTracks = playlistData.tracks.items.map(item => ({
+          id: item.track?.id,
+          name: item.track?.name,
+          artistIds: item.track?.artists?.map(a => a.id) || [],
+          artistNames: item.track?.artists?.map(a => a.name) || [],
+          album: item.track?.album ? {
+            id: item.track.album.id,
+            name: item.track.album.name,
+            images: item.track.album.images,
+          } : null,
+          previewUrl: item.track?.preview_url || null,
+          externalUrls: item.track?.external_urls || {},
+        })).filter(track => track.id); // Filter out null tracks
+      }
+      
+      // Fetch remaining tracks (limit to first 100)
+      let fetchCount = 0;
+      while (nextUrl && allTracks.length < 100 && fetchCount < 5) {
+        try {
+          const nextData = await spotifyGet(nextUrl, accessToken);
+          if (nextData.items) {
+            const newTracks = nextData.items.map(item => ({
+              id: item.track?.id,
+              name: item.track?.name,
+              artistIds: item.track?.artists?.map(a => a.id) || [],
+              artistNames: item.track?.artists?.map(a => a.name) || [],
+              album: item.track?.album ? {
+                id: item.track.album.id,
+                name: item.track.album.name,
+                images: item.track.album.images,
+              } : null,
+              previewUrl: item.track?.preview_url || null,
+              externalUrls: item.track?.external_urls || {},
+            })).filter(track => track.id);
+            allTracks = allTracks.concat(newTracks);
+          }
+          nextUrl = nextData.next;
+          fetchCount++;
+        } catch (err) {
+          console.warn('Failed to fetch additional playlist tracks:', err.message);
+          break;
+        }
+      }
+      
+      return res.json({
+        id: playlistData.id,
+        name: playlistData.name,
+        description: playlistData.description,
+        images: playlistData.images,
+        owner: playlistData.owner ? {
+          id: playlistData.owner.id,
+          displayName: playlistData.owner.display_name,
+        } : null,
+        tracksTotal: playlistData.tracks.total,
+        public: playlistData.public,
+        collaborative: playlistData.collaborative,
+        externalUrls: playlistData.external_urls,
+        tracks: allTracks,
+      });
+    } catch (err) {
+      console.error('fetchSpotifyPlaylist error', err?.response?.data || err);
+      return res.status(500).json({ error: 'Internal error' });
+    }
+  });
+
+// Fetch Spotify Album by ID
+exports.fetchSpotifyAlbum = functions
+  .runWith({
+    secrets: ['SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET']
+  })
+  .https.onRequest(async (req, res) => {
+    if (req.method !== 'POST') return res.status(405).send('Method Not Allowed');
+    
+    try {
+      const { uid, albumId } = req.body || {};
+      if (!uid || !albumId) return res.status(400).json({ error: 'Missing uid or albumId' });
+      
+      const accessToken = await getValidAccessToken(uid);
+      const albumData = await spotifyGet(`https://api.spotify.com/v1/albums/${albumId}`, accessToken);
+      
+      // Fetch all tracks (handle pagination)
+      let allTracks = [];
+      let nextUrl = albumData.tracks.next;
+      
+      // Add initial tracks
+      if (albumData.tracks.items) {
+        allTracks = albumData.tracks.items.map(item => ({
+          id: item.id,
+          name: item.name,
+          artistIds: item.artists.map(a => a.id),
+          artistNames: item.artists.map(a => a.name),
+          durationMs: item.duration_ms,
+          trackNumber: item.track_number,
+          previewUrl: null,
+        }));
+      }
+      
+      // Fetch remaining tracks and get preview URLs
+      while (nextUrl) {
+        try {
+          const nextData = await spotifyGet(nextUrl, accessToken);
+          if (nextData.items) {
+            const newTracks = nextData.items.map(item => ({
+              id: item.id,
+              name: item.name,
+              artistIds: item.artists.map(a => a.id),
+              artistNames: item.artists.map(a => a.name),
+              durationMs: item.duration_ms,
+              trackNumber: item.track_number,
+              previewUrl: null,
+            }));
+            allTracks = allTracks.concat(newTracks);
+          }
+          nextUrl = nextData.next;
+        } catch (err) {
+          console.warn('Failed to fetch additional album tracks:', err.message);
+          break;
+        }
+      }
+      
+      // Fetch preview URLs for tracks
+      if (allTracks.length > 0) {
+        const trackIds = allTracks.map(t => t.id).join(',');
+        try {
+          const fullTracksData = await spotifyGet(
+            `https://api.spotify.com/v1/tracks?ids=${trackIds}`,
+            accessToken
+          );
+          fullTracksData.tracks.forEach((fullTrack, index) => {
+            if (allTracks[index]) {
+              allTracks[index].previewUrl = fullTrack.preview_url;
+            }
+          });
+        } catch (err) {
+          console.warn('Failed to fetch track preview URLs:', err.message);
+        }
+      }
+      
+      return res.json({
+        id: albumData.id,
+        name: albumData.name,
+        images: albumData.images,
+        artists: albumData.artists.map(a => ({
+          id: a.id,
+          name: a.name,
+        })),
+        releaseDate: albumData.release_date,
+        totalTracks: albumData.total_tracks,
+        albumType: albumData.album_type,
+        popularity: albumData.popularity,
+        externalUrls: albumData.external_urls,
+        tracks: allTracks,
+      });
+    } catch (err) {
+      console.error('fetchSpotifyAlbum error', err?.response?.data || err);
+      return res.status(500).json({ error: 'Internal error' });
+    }
+  });
+
+// Helper: Map our genre IDs to Spotify genre strings
+const mapGenreToSpotify = (genreId) => {
+  const mapping = {
+    'pop': 'pop',
+    'rock': 'rock',
+    'hip-hop': 'hip hop',
+    'r&b': 'r&b',
+    'country': 'country',
+    'jazz': 'jazz',
+    'electronic': 'electronic',
+    'dance': 'dance',
+    'indie': 'indie',
+    'alternative': 'alternative',
+    'classical': 'classical',
+    'metal': 'metal',
+    'reggae': 'reggae',
+    'latin': 'latin',
+    'soul': 'soul',
+    'funk': 'funk',
+    'blues': 'blues',
+    'folk': 'folk',
+    'punk': 'punk',
+    'disco': 'disco',
+    'house': 'house',
+    'techno': 'techno',
+    'trap': 'trap',
+    'dubstep': 'dubstep',
+    'edm': 'edm',
+    'k-pop': 'k-pop',
+    'afrobeats': 'afrobeats',
+    'gospel': 'gospel',
+    'opera': 'opera',
+    'ambient': 'ambient',
+  };
+  return mapping[genreId] || genreId;
+};
+
+// Helper: Shuffle array using Fisher-Yates algorithm
+function shuffleArray(array) {
+  const shuffled = [...array];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
+}
+
+// Fetch top artists by genres
+exports.fetchTopArtistsByGenres = functions
+  .runWith({
+    secrets: ['SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET']
+  })
+  .https.onRequest(async (req, res) => {
+    if (req.method !== 'POST') return res.status(405).send('Method Not Allowed');
+    
+    try {
+      const { uid, genres } = req.body || {};
+      if (!uid || !genres || !Array.isArray(genres) || genres.length === 0) {
+        return res.status(400).json({ error: 'Missing uid or genres array' });
+      }
+      
+      const accessToken = await getValidAccessToken(uid);
+      const allArtists = [];
+      const seenArtistIds = new Set();
+      
+      // Shuffle genres to get different results each time
+      const shuffledGenres = shuffleArray(genres.slice(0, 5));
+      
+      // Random offset to get different pages of results
+      const randomOffset = Math.floor(Math.random() * 5) * 20; // 0, 20, 40, 60, or 80
+      
+      for (const genreId of shuffledGenres) {
+        try {
+          const spotifyGenre = mapGenreToSpotify(genreId);
+          
+          // Try multiple search variations to get more diverse results
+          const searchVariations = [
+            `genre:"${encodeURIComponent(spotifyGenre)}"`,
+            `${encodeURIComponent(spotifyGenre)}`,
+            `genre:"${encodeURIComponent(spotifyGenre)}" year:2020-2024`,
+          ];
+          
+          // Pick a random variation
+          const searchQuery = searchVariations[Math.floor(Math.random() * searchVariations.length)];
+          
+          // Search with random offset for pagination
+          const searchResp = await spotifyGet(
+            `https://api.spotify.com/v1/search?q=${searchQuery}&type=artist&limit=50&offset=${randomOffset}&market=US`,
+            accessToken
+          );
+          
+          if (searchResp.artists && searchResp.artists.items) {
+            // Shuffle the results from this genre before adding
+            const shuffledItems = shuffleArray(searchResp.artists.items);
+            for (const artist of shuffledItems) {
+              if (!seenArtistIds.has(artist.id)) {
+                seenArtistIds.add(artist.id);
+                allArtists.push({
+                  id: artist.id,
+                  name: artist.name,
+                  images: artist.images,
+                  genres: artist.genres,
+                  popularity: artist.popularity,
+                  followers: artist.followers?.total || 0,
+                  externalUrls: artist.external_urls,
+                });
+              }
+            }
+          }
+        } catch (err) {
+          console.warn(`Failed to fetch artists for genre ${genreId}:`, err.message);
+        }
+      }
+      
+      // Shuffle all artists, then sort by popularity with some randomness
+      const shuffled = shuffleArray(allArtists);
+      // Sort by popularity but add some randomness to the ranking
+      shuffled.sort((a, b) => {
+        const aScore = a.popularity + (Math.random() * 20 - 10); // Add random -10 to +10
+        const bScore = b.popularity + (Math.random() * 20 - 10);
+        return bScore - aScore;
+      });
+      
+      return res.json({
+        artists: shuffled.slice(0, 20),
+      });
+    } catch (err) {
+      console.error('fetchTopArtistsByGenres error', err?.response?.data || err);
+      return res.status(500).json({ error: 'Internal error' });
+    }
+  });
+
+// Fetch top tracks by genres
+exports.fetchTopTracksByGenres = functions
+  .runWith({
+    secrets: ['SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET']
+  })
+  .https.onRequest(async (req, res) => {
+    if (req.method !== 'POST') return res.status(405).send('Method Not Allowed');
+    
+    try {
+      const { uid, genres } = req.body || {};
+      if (!uid || !genres || !Array.isArray(genres) || genres.length === 0) {
+        return res.status(400).json({ error: 'Missing uid or genres array' });
+      }
+      
+      const accessToken = await getValidAccessToken(uid);
+      const allTracks = [];
+      const seenTrackIds = new Set();
+      
+      // Shuffle genres to get different results each time
+      const shuffledGenres = shuffleArray(genres.slice(0, 5));
+      
+      // Random offset to get different pages of results
+      const randomOffset = Math.floor(Math.random() * 5) * 20; // 0, 20, 40, 60, or 80
+      
+      for (const genreId of shuffledGenres) {
+        try {
+          const spotifyGenre = mapGenreToSpotify(genreId);
+          
+          // Try multiple search variations to get more diverse results
+          const searchVariations = [
+            `genre:"${encodeURIComponent(spotifyGenre)}"`,
+            `${encodeURIComponent(spotifyGenre)}`,
+            `genre:"${encodeURIComponent(spotifyGenre)}" year:2020-2024`,
+          ];
+          
+          // Pick a random variation
+          const searchQuery = searchVariations[Math.floor(Math.random() * searchVariations.length)];
+          
+          // Search with random offset for pagination
+          const searchResp = await spotifyGet(
+            `https://api.spotify.com/v1/search?q=${searchQuery}&type=track&limit=50&offset=${randomOffset}&market=US`,
+            accessToken
+          );
+          
+          if (searchResp.tracks && searchResp.tracks.items) {
+            // Shuffle the results from this genre before adding
+            const shuffledItems = shuffleArray(searchResp.tracks.items);
+            for (const track of shuffledItems) {
+              if (!seenTrackIds.has(track.id)) {
+                seenTrackIds.add(track.id);
+                allTracks.push({
+                  id: track.id,
+                  name: track.name,
+                  artistIds: track.artists.map(a => a.id),
+                  artistNames: track.artists.map(a => a.name),
+                  popularity: track.popularity,
+                  album: track.album ? {
+                    id: track.album.id,
+                    name: track.album.name,
+                    images: track.album.images,
+                  } : null,
+                  previewUrl: track.preview_url,
+                  externalUrls: track.external_urls,
+                });
+              }
+            }
+          }
+        } catch (err) {
+          console.warn(`Failed to fetch tracks for genre ${genreId}:`, err.message);
+        }
+      }
+      
+      // Shuffle all tracks, then sort by popularity with some randomness
+      const shuffled = shuffleArray(allTracks);
+      // Sort by popularity but add some randomness to the ranking
+      shuffled.sort((a, b) => {
+        const aScore = a.popularity + (Math.random() * 20 - 10); // Add random -10 to +10
+        const bScore = b.popularity + (Math.random() * 20 - 10);
+        return bScore - aScore;
+      });
+      
+      return res.json({
+        tracks: shuffled.slice(0, 20),
+      });
+    } catch (err) {
+      console.error('fetchTopTracksByGenres error', err?.response?.data || err);
+      return res.status(500).json({ error: 'Internal error' });
+    }
+  });
+
+// Helper: Map genre to Spotify category ID (for Browse API)
+const mapGenreToCategory = (genreId) => {
+  const mapping = {
+    'pop': 'pop',
+    'rock': 'rock',
+    'hip-hop': 'hiphop',
+    'r&b': 'rnb',
+    'country': 'country',
+    'jazz': 'jazz',
+    'electronic': 'electronic',
+    'dance': 'dance',
+    'indie': 'indie_alt',
+    'alternative': 'indie_alt',
+    'classical': 'classical',
+    'metal': 'metal',
+    'reggae': 'reggae',
+    'latin': 'latin',
+    'soul': 'soul',
+    'funk': 'funk',
+    'blues': 'blues',
+    'folk': 'folk',
+    'punk': 'punk',
+    'disco': 'disco',
+    'house': 'house',
+    'techno': 'techno',
+    'trap': 'trap',
+    'dubstep': 'dubstep',
+    'edm': 'edm',
+    'k-pop': 'kpop',
+    'afrobeats': 'afro',
+    'gospel': 'gospel',
+    'opera': 'opera',
+    'ambient': 'ambient',
+  };
+  return mapping[genreId] || null;
+};
+
+// Fetch top playlists by genres
+exports.fetchTopPlaylistsByGenres = functions
+  .runWith({
+    secrets: ['SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET']
+  })
+  .https.onRequest(async (req, res) => {
+    if (req.method !== 'POST') return res.status(405).send('Method Not Allowed');
+    
+    try {
+      const { uid, genres } = req.body || {};
+      if (!uid || !genres || !Array.isArray(genres) || genres.length === 0) {
+        return res.status(400).json({ error: 'Missing uid or genres array' });
+      }
+      
+      const accessToken = await getValidAccessToken(uid);
+      const allPlaylists = [];
+      const seenPlaylistIds = new Set();
+      
+      // Shuffle genres to get different results each time
+      const shuffledGenres = shuffleArray(genres.slice(0, 5));
+      
+      // Random offset for pagination
+      const randomOffset = Math.floor(Math.random() * 3) * 20; // 0, 20, or 40
+      
+      for (const genreId of shuffledGenres) {
+        try {
+          const categoryId = mapGenreToCategory(genreId);
+          const spotifyGenre = mapGenreToSpotify(genreId);
+          
+          // First, try to get playlists from Browse categories
+          if (categoryId) {
+            try {
+              const categoryResp = await spotifyGet(
+                `https://api.spotify.com/v1/browse/categories/${categoryId}/playlists?limit=50&offset=${randomOffset}&country=US`,
+                accessToken
+              );
+              
+              if (categoryResp.playlists && categoryResp.playlists.items) {
+                // Shuffle category playlists before adding
+                const shuffledCategoryPlaylists = shuffleArray(categoryResp.playlists.items);
+                for (const playlist of shuffledCategoryPlaylists) {
+                  if (!seenPlaylistIds.has(playlist.id)) {
+                    seenPlaylistIds.add(playlist.id);
+                    allPlaylists.push({
+                      id: playlist.id,
+                      name: playlist.name,
+                      description: playlist.description,
+                      images: playlist.images,
+                      tracksTotal: playlist.tracks?.total || 0,
+                      owner: playlist.owner ? {
+                        id: playlist.owner.id,
+                        displayName: playlist.owner.display_name,
+                      } : null,
+                      public: playlist.public,
+                      collaborative: playlist.collaborative,
+                      externalUrls: playlist.external_urls,
+                    });
+                  }
+                }
+                continue; // Skip search if category worked
+              }
+            } catch (categoryErr) {
+              console.warn(`Category ${categoryId} not found, trying search:`, categoryErr.message);
+            }
+          }
+          
+          // Fallback to search if category didn't work
+          const searchVariations = [
+            `${encodeURIComponent(spotifyGenre)}`,
+            `${encodeURIComponent(spotifyGenre)} playlist`,
+            `best ${encodeURIComponent(spotifyGenre)}`,
+          ];
+          
+          const searchQuery = searchVariations[Math.floor(Math.random() * searchVariations.length)];
+          const searchResp = await spotifyGet(
+            `https://api.spotify.com/v1/search?q=${searchQuery}&type=playlist&limit=50&offset=${randomOffset}&market=US`,
+            accessToken
+          );
+          
+          if (searchResp.playlists && searchResp.playlists.items) {
+            // Shuffle search results before adding
+            const shuffledSearchPlaylists = shuffleArray(searchResp.playlists.items);
+            for (const playlist of shuffledSearchPlaylists) {
+              if (!seenPlaylistIds.has(playlist.id)) {
+                seenPlaylistIds.add(playlist.id);
+                allPlaylists.push({
+                  id: playlist.id,
+                  name: playlist.name,
+                  description: playlist.description,
+                  images: playlist.images,
+                  tracksTotal: playlist.tracks?.total || 0,
+                  owner: playlist.owner ? {
+                    id: playlist.owner.id,
+                    displayName: playlist.owner.display_name,
+                  } : null,
+                  public: playlist.public,
+                  collaborative: playlist.collaborative,
+                  externalUrls: playlist.external_urls,
+                });
+              }
+            }
+          }
+        } catch (err) {
+          console.warn(`Failed to fetch playlists for genre ${genreId}:`, err.message);
+        }
+      }
+      
+      // If we still don't have enough playlists, try featured playlists
+      if (allPlaylists.length < 10) {
+        try {
+          const featuredResp = await spotifyGet(
+            `https://api.spotify.com/v1/browse/featured-playlists?limit=50&offset=${randomOffset}&country=US`,
+            accessToken
+          );
+          
+          if (featuredResp.playlists && featuredResp.playlists.items) {
+            const shuffledFeatured = shuffleArray(featuredResp.playlists.items);
+            for (const playlist of shuffledFeatured) {
+              if (!seenPlaylistIds.has(playlist.id)) {
+                seenPlaylistIds.add(playlist.id);
+                allPlaylists.push({
+                  id: playlist.id,
+                  name: playlist.name,
+                  description: playlist.description,
+                  images: playlist.images,
+                  tracksTotal: playlist.tracks?.total || 0,
+                  owner: playlist.owner ? {
+                    id: playlist.owner.id,
+                    displayName: playlist.owner.display_name,
+                  } : null,
+                  public: playlist.public,
+                  collaborative: playlist.collaborative,
+                  externalUrls: playlist.external_urls,
+                });
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('Failed to fetch featured playlists:', err.message);
+        }
+      }
+      
+      // Shuffle all playlists, then sort with some randomness
+      const shuffled = shuffleArray(allPlaylists);
+      shuffled.sort((a, b) => {
+        const aScore = a.tracksTotal + (Math.random() * 50 - 25); // Add random variation
+        const bScore = b.tracksTotal + (Math.random() * 50 - 25);
+        return bScore - aScore;
+      });
+      
+      console.log(`Fetched ${shuffled.length} playlists for genres: ${genres.join(', ')}`);
+      
+      return res.json({
+        playlists: shuffled.slice(0, 20),
+      });
+    } catch (err) {
+      console.error('fetchTopPlaylistsByGenres error', err?.response?.data || err);
+      return res.status(500).json({ error: 'Internal error', details: err.message });
+    }
+  });
+
 

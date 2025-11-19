@@ -2,53 +2,26 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useLayoutEffect, useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../constants/Colors.js';
-
-const mediaLibrary = {
-    song: {
-        type: 'song',
-        title: 'Song Title',
-        artist: 'Artist Name',
-        isSingle: false,
-        album: {
-            title: 'Album Title',
-            artist: 'Artist Name',
-            tracks: ['Track One', 'Track Two', 'Track Three', 'Track Four', 'Track Five', 'Track Six'],
-        },
-    },
-    single: {
-        type: 'song',
-        title: 'Single Title',
-        artist: 'Artist Name',
-        isSingle: true,
-        album: null,
-    },
-    album: {
-        type: 'album',
-        title: 'Album Title',
-        artist: 'Artist Name',
-        tracks: ['Track One', 'Track Two', 'Track Three', 'Track Four', 'Track Five', 'Track Six', 'Track Seven'],
-    },
-};
+import { fetchAlbumById, fetchTrackById, fetchArtistById } from '../../services/spotifyService.js';
+import { useAuth } from '../../hooks/useAuth.js';
 
 export default function MediaOverlay() {
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
+    const { user } = useAuth();
     const params = useLocalSearchParams();
-    const { media = 'song', variant = 'default' } = params;
-
-    const content = useMemo(() => {
-        if (media === 'song' && variant === 'single') {
-            return mediaLibrary.single;
-        }
-        if (media === 'album') {
-            return mediaLibrary.album;
-        }
-        return mediaLibrary.song;
-    }, [media, variant]);
+    const trackId = params.id; // For song route
+    const albumId = params.id; // For album route
+    const isAlbum = params.type === 'album' || params.media === 'album';
+    
+    const [mediaData, setMediaData] = useState(null);
+    const [artistData, setArtistData] = useState(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState(null);
 
     useLayoutEffect(() => {
         navigation.setOptions({
@@ -56,6 +29,83 @@ export default function MediaOverlay() {
             headerTransparent: true,
         });
     }, [navigation]);
+
+    useEffect(() => {
+        if (!trackId && !albumId || !user?.uid) return;
+
+        const fetchMedia = async () => {
+            try {
+                setIsLoading(true);
+                setError(null);
+                let data;
+                if (isAlbum) {
+                    data = await fetchAlbumById(user.uid, albumId);
+                    // Transform album data to match expected format
+                    data = {
+                        ...data,
+                        type: 'album',
+                        title: data.name,
+                        artist: data.artists?.[0]?.name || 'Unknown Artist',
+                        isSingle: false,
+                        album: null,
+                    };
+                } else {
+                    data = await fetchTrackById(user.uid, trackId);
+                    // Transform track data to match expected format
+                    // Join all artist names (main + features) with commas
+                    const allArtists = data.artistNames && data.artistNames.length > 0 
+                        ? data.artistNames.join(', ') 
+                        : 'Unknown Artist';
+                    
+                    data = {
+                        ...data,
+                        type: 'song',
+                        title: data.name,
+                        artist: allArtists, // Show all artists including features
+                        isSingle: data.isSingle || false,
+                        album: data.album ? {
+                            id: data.album.id,
+                            title: data.album.name,
+                            artist: allArtists, // Use same artist string for album
+                            images: data.album.images || [],
+                            tracks: data.albumTracks ? data.albumTracks.map(t => ({
+                                name: t.name,
+                                artist: t.artistNames?.join(', ') || 'Unknown Artist',
+                                id: t.id,
+                                previewUrl: t.previewUrl,
+                            })) : null,
+                        } : null,
+                    };
+                }
+                setMediaData(data);
+                
+                // Fetch artist data if we have an artist ID (for both songs and albums)
+                let artistIdToFetch = null;
+                if (!isAlbum && data.artistIds && data.artistIds.length > 0) {
+                    artistIdToFetch = data.artistIds[0];
+                } else if (isAlbum && data.artists && data.artists.length > 0) {
+                    artistIdToFetch = data.artists[0].id;
+                }
+                
+                if (artistIdToFetch) {
+                    try {
+                        const artist = await fetchArtistById(user.uid, artistIdToFetch);
+                        setArtistData(artist);
+                    } catch (err) {
+                        console.error('Error fetching artist:', err);
+                        // Don't set error state, just log it - artist image is optional
+                    }
+                }
+            } catch (err) {
+                console.error('Error fetching media:', err);
+                setError(err.message);
+            } finally {
+                setIsLoading(false);
+            }
+        };
+
+        fetchMedia();
+    }, [trackId, albumId, isAlbum, user]);
 
     const handleBack = () => {
         if (navigation.canGoBack()) {
@@ -101,77 +151,146 @@ export default function MediaOverlay() {
                 contentInsetAdjustmentBehavior="never"
                 showsVerticalScrollIndicator={false}
             >
-                <View style={styles.headerSection}>
-                    <View
-                        style={[
-                            styles.coverBase,
-                            content.isSingle ? styles.coverLarge : styles.coverMedium,
-                        ]}
-                    />
-                    <Text style={styles.mediaTitle}>{content.title}</Text>
-                    <View style={styles.artistMetaRow}>
-                        <View style={styles.artistAvatar} />
-                        <Text style={styles.mediaSubtitle}>{content.artist}</Text>
+                {isLoading ? (
+                    <View style={styles.loadingContainer}>
+                        <ActivityIndicator size="large" color="white" />
                     </View>
-                </View>
-
-                {content.type === 'song' && !content.isSingle && content.album && (
-                    <View style={styles.albumSection}>
-                        <Text style={styles.sectionTitle}>From the album</Text>
-                        <View style={styles.albumHighlight}>
-                            <View
-                                style={[
-                                    styles.coverBase,
-                                    styles.coverSmall,
-                                ]}
-                            />
-                            <View style={styles.albumTextBlock}>
-                                <Text style={styles.albumTitle}>{content.album.title}</Text>
-                                <View style={styles.albumArtistRow}>
-                                    <Text style={styles.albumSubtitle}>{content.album.artist}</Text>
-                                </View>
+                ) : error ? (
+                    <View style={styles.emptyContainer}>
+                        <Text style={styles.emptyText}>Error loading {isAlbum ? 'album' : 'track'}</Text>
+                        <Text style={styles.errorText}>{error}</Text>
+                    </View>
+                ) : !mediaData ? (
+                    <View style={styles.emptyContainer}>
+                        <Text style={styles.emptyText}>{isAlbum ? 'Album' : 'Track'} not found</Text>
+                    </View>
+                ) : (
+                    <>
+                        <View style={styles.headerSection}>
+                            {isAlbum ? (
+                                mediaData.images?.[0]?.url ? (
+                                    <Image 
+                                        source={{ uri: mediaData.images[0].url }} 
+                                        style={[styles.coverBase, styles.coverLarge]}
+                                    />
+                                ) : (
+                                    <View style={[styles.coverBase, styles.coverLarge]}>
+                                        <Ionicons name="musical-notes" size={80} color="rgba(255,255,255,0.5)" />
+                                    </View>
+                                )
+                            ) : (
+                                mediaData.album?.images?.[0]?.url ? (
+                                    <Image 
+                                        source={{ uri: mediaData.album.images[0].url }} 
+                                        style={[styles.coverBase, mediaData.isSingle ? styles.coverLarge : styles.coverMedium]}
+                                    />
+                                ) : (
+                                    <View style={[styles.coverBase, mediaData.isSingle ? styles.coverLarge : styles.coverMedium]}>
+                                        <Ionicons name="musical-notes" size={60} color="rgba(255,255,255,0.5)" />
+                                    </View>
+                                )
+                            )}
+                            <Text style={styles.mediaTitle}>{mediaData.title}</Text>
+                            <View style={styles.artistMetaRow}>
+                                {((!isAlbum && mediaData.artistIds && mediaData.artistIds.length > 0) || 
+                                  (isAlbum && mediaData.artists && mediaData.artists.length > 0)) ? (
+                                    <TouchableOpacity
+                                        onPress={() => {
+                                            if (!isAlbum && mediaData.artistIds) {
+                                                router.push(`/(discovermedia)/artist?id=${mediaData.artistIds[0]}`);
+                                            } else if (isAlbum && mediaData.artists) {
+                                                router.push(`/(discovermedia)/artist?id=${mediaData.artists[0].id}`);
+                                            }
+                                        }}
+                                    >
+                                        {artistData?.images?.[0]?.url ? (
+                                            <Image 
+                                                source={{ uri: artistData.images[0].url }} 
+                                                style={styles.artistAvatar}
+                                            />
+                                        ) : (
+                                            <View style={styles.artistAvatar} />
+                                        )}
+                                    </TouchableOpacity>
+                                ) : (
+                                    <View style={styles.artistAvatar} />
+                                )}
+                                {isAlbum && mediaData.artists && mediaData.artists.length > 0 ? (
+                                    <TouchableOpacity
+                                        onPress={() => router.push(`/(discovermedia)/artist?id=${mediaData.artists[0].id}`)}
+                                    >
+                                        <Text style={styles.mediaSubtitle}>{mediaData.artist}</Text>
+                                    </TouchableOpacity>
+                                ) : (
+                                    <Text style={styles.mediaSubtitle}>{mediaData.artist}</Text>
+                                )}
                             </View>
                         </View>
-                        <View style={styles.trackListContainer}>
-                            <ScrollView
-                                style={styles.trackListScroll}
-                                showsVerticalScrollIndicator={false}
-                                nestedScrollEnabled
-                            >
-                                {content.album.tracks.map((track, index) => (
-                                    <View key={`${track}-${index}`} style={styles.trackRow}>
-                                        <View style={styles.trackThumbnail} />
-                                        <View style={styles.trackTextBlock}>
-                                            <Text style={styles.trackTitle}>{track}</Text>
-                                            <Text style={styles.trackSubtitle}>{content.album.artist}</Text>
-                                        </View>
-                                    </View>
-                                ))}
-                            </ScrollView>
-                        </View>
-                    </View>
-                )}
 
-                {content.type === 'album' && (
-                    <View style={styles.albumTracks}>
-                        <View style={styles.trackListContainer}>
-                            <ScrollView
-                                style={styles.trackListScroll}
-                                showsVerticalScrollIndicator={false}
-                                nestedScrollEnabled
-                            >
-                                {content.tracks.map((track, index) => (
-                                    <View key={`${track}-${index}`} style={styles.trackRow}>
-                                        <View style={styles.trackThumbnail} />
-                                        <View style={styles.trackTextBlock}>
-                                            <Text style={styles.trackTitle}>{track}</Text>
-                                            <Text style={styles.trackSubtitle}>{content.artist}</Text>
+                        {mediaData.type === 'song' && !mediaData.isSingle && mediaData.album && (
+                            <View style={styles.albumSection}>
+                                <Text style={styles.sectionTitle}>From the album</Text>
+                                <TouchableOpacity 
+                                    style={styles.albumHighlight}
+                                    onPress={() => router.push(`/(discovermedia)/album?id=${mediaData.album.id}`)}
+                                >
+                                    <View style={styles.albumTextBlock}>
+                                        <Text style={styles.albumTitle}>{mediaData.album.title}</Text>
+                                        <View style={styles.albumArtistRow}>
+                                            <Text style={styles.albumSubtitle}>{mediaData.album.artist}</Text>
                                         </View>
                                     </View>
-                                ))}
-                            </ScrollView>
-                        </View>
-                    </View>
+                                </TouchableOpacity>
+                                {mediaData.album.tracks && mediaData.album.tracks.length > 0 && (
+                                    <View style={styles.trackListContainer}>
+                                        <ScrollView
+                                            style={styles.trackListScroll}
+                                            showsVerticalScrollIndicator={false}
+                                            nestedScrollEnabled
+                                        >
+                                            {mediaData.album.tracks.map((track, index) => (
+                                                <TouchableOpacity
+                                                    key={track.id || index}
+                                                    style={styles.trackRow}
+                                                    onPress={() => track.id && router.push(`/(discovermedia)/song?id=${track.id}`)}
+                                                >
+                                                    <View style={styles.trackTextBlock}>
+                                                        <Text style={styles.trackTitle}>{track.name}</Text>
+                                                        <Text style={styles.trackSubtitle}>{track.artist}</Text>
+                                                    </View>
+                                                </TouchableOpacity>
+                                            ))}
+                                        </ScrollView>
+                                    </View>
+                                )}
+                            </View>
+                        )}
+
+                        {mediaData.type === 'album' && mediaData.tracks && mediaData.tracks.length > 0 && (
+                            <View style={styles.albumTracks}>
+                                <View style={styles.trackListContainer}>
+                                    <ScrollView
+                                        style={styles.trackListScroll}
+                                        showsVerticalScrollIndicator={false}
+                                        nestedScrollEnabled
+                                    >
+                                        {mediaData.tracks.map((track, index) => (
+                                            <TouchableOpacity
+                                                key={track.id || index}
+                                                style={styles.trackRow}
+                                                onPress={() => track.id && router.push(`/(discovermedia)/song?id=${track.id}`)}
+                                            >
+                                                <View style={styles.trackTextBlock}>
+                                                    <Text style={styles.trackTitle}>{track.name}</Text>
+                                                    <Text style={styles.trackSubtitle}>{track.artistNames?.join(', ') || mediaData.artist}</Text>
+                                                </View>
+                                            </TouchableOpacity>
+                                        ))}
+                                    </ScrollView>
+                                </View>
+                            </View>
+                        )}
+                    </>
                 )}
             </ScrollView>
         </LinearGradient>
@@ -209,6 +328,33 @@ const styles = StyleSheet.create({
     scrollContent: {
         paddingBottom: 64,
     },
+    loadingContainer: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingTop: 100,
+    },
+    emptyContainer: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingTop: 100,
+        paddingHorizontal: 20,
+    },
+    emptyText: {
+        color: 'white',
+        fontFamily: 'Inter-VariableFont',
+        fontSize: 16,
+        opacity: 0.6,
+        marginBottom: 8,
+    },
+    errorText: {
+        color: 'white',
+        fontFamily: 'Inter-VariableFont',
+        fontSize: 14,
+        opacity: 0.5,
+        textAlign: 'center',
+    },
     headerSection: {
         alignItems: 'center',
         gap: 12,
@@ -220,7 +366,10 @@ const styles = StyleSheet.create({
     },
     coverBase: {
         borderRadius: 18,
-        backgroundColor: '#BDBDBD',
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        overflow: 'hidden',
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     coverLarge: {
         width: 220,
@@ -252,7 +401,8 @@ const styles = StyleSheet.create({
         width: 36,
         height: 36,
         borderRadius: 18,
-        backgroundColor: 'white',
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        overflow: 'hidden',
     },
     sectionTitle: {
         marginTop: 40,
@@ -268,13 +418,9 @@ const styles = StyleSheet.create({
         gap: 24,
     },
     albumHighlight: {
-        flexDirection: 'row',
-        gap: 20,
-        alignItems: 'center',
         paddingHorizontal: 20,
     },
     albumTextBlock: {
-        flex: 1,
         gap: 8,
     },
     albumArtistRow: {
@@ -314,7 +460,6 @@ const styles = StyleSheet.create({
     trackRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
         paddingHorizontal: 16,
         paddingVertical: 10,
     },
@@ -322,7 +467,8 @@ const styles = StyleSheet.create({
         width: 48,
         height: 48,
         borderRadius: 12,
-        backgroundColor: '#4A4A4A',
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        overflow: 'hidden',
     },
     trackTextBlock: {
         flex: 1,

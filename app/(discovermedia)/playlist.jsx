@@ -1,18 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
-import React, { useLayoutEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../constants/Colors.js';
+import { fetchPlaylistById } from '../../services/spotifyService.js';
+import { useAuth } from '../../hooks/useAuth.js';
 
 export default function PlaylistOverlay() {
-    const router = useRouter();
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
-    const songs = Array.from({ length: 50 }, (_, index) => index + 1);
+    const { user } = useAuth();
+    const params = useLocalSearchParams();
+    const playlistId = params.id;
     const [showStickyHeader, setShowStickyHeader] = useState(false);
+    const [playlistData, setPlaylistData] = useState(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState(null);
 
     useLayoutEffect(() => {
         navigation.setOptions({
@@ -20,6 +26,26 @@ export default function PlaylistOverlay() {
             headerTransparent: true,
         });
     }, [navigation]);
+
+    useEffect(() => {
+        if (!playlistId || !user?.uid) return;
+
+        const fetchPlaylist = async () => {
+            try {
+                setIsLoading(true);
+                setError(null);
+                const data = await fetchPlaylistById(user.uid, playlistId);
+                setPlaylistData(data);
+            } catch (err) {
+                console.error('Error fetching playlist:', err);
+                setError(err.message);
+            } finally {
+                setIsLoading(false);
+            }
+        };
+
+        fetchPlaylist();
+    }, [playlistId, user]);
 
     const handleBack = () => {
         if (navigation.canGoBack()) {
@@ -64,9 +90,6 @@ export default function PlaylistOverlay() {
                 >
                     <Ionicons name="arrow-back" size={28} color="white" />
                 </TouchableOpacity>
-                <Text style={styles.stickyHeaderTitle}>
-                    {showStickyHeader ? 'Playlist Name' : ''}
-                </Text>
                 <View style={styles.stickyHeaderSpacer} />
             </View>
 
@@ -84,31 +107,80 @@ export default function PlaylistOverlay() {
                 onScroll={handleScroll}
                 scrollEventThrottle={16}
             >
-                <View style={styles.headerSection}>
-                    <View style={styles.playlistImage}></View>
-                    <Text style={styles.playlistTitle}>Playlist Name</Text>
-                    <View style={styles.creatorRow}>
-                        <View style={styles.creatorImage}></View>
-                        <Text style={styles.creatorName}>Curated by User</Text>
+                {isLoading ? (
+                    <View style={styles.loadingContainer}>
+                        <ActivityIndicator size="large" color="white" />
                     </View>
-                </View>
+                ) : error ? (
+                    <View style={styles.emptyContainer}>
+                        <Text style={styles.emptyText}>Error loading playlist</Text>
+                        <Text style={styles.errorText}>{error}</Text>
+                    </View>
+                ) : !playlistData ? (
+                    <View style={styles.emptyContainer}>
+                        <Text style={styles.emptyText}>Playlist not found</Text>
+                    </View>
+                ) : (
+                    <>
+                        <View style={styles.headerSection}>
+                            {playlistData.images?.[0]?.url ? (
+                                <Image source={{ uri: playlistData.images[0].url }} style={styles.playlistImage} />
+                            ) : (
+                                <View style={styles.playlistImage}>
+                                    <Ionicons name="musical-notes" size={60} color="rgba(255,255,255,0.5)" />
+                                </View>
+                            )}
+                            <Text style={styles.playlistTitle}>{playlistData.name}</Text>
+                            {playlistData.owner && (
+                                <View style={styles.creatorRow}>
+                                    <Text style={styles.creatorName}>
+                                        By {playlistData.owner.displayName || playlistData.owner.id}
+                                    </Text>
+                                </View>
+                            )}
+                        </View>
 
-                <View style={styles.songsSection}>
-                    <Text style={styles.sectionTitle}>Songs</Text>
-                    <View style={styles.listContainer}>
-                        {songs.map((songNumber) => (
-                            <View key={songNumber} style={styles.list}>
-                                <View style={styles.songContainer}>
-                                    <View style={styles.songImage}></View>
-                                    <View style={styles.songTextContainer}>
-                                        <Text style={styles.songTitle}>Song {songNumber}</Text>
-                                        <Text style={styles.songSubtitle}>Artist Name</Text>
-                                    </View>
+                        {playlistData.tracks && playlistData.tracks.length > 0 ? (
+                            <View style={styles.songsSection}>
+                                <Text style={styles.sectionTitle}>Songs</Text>
+                                <View style={styles.listContainer}>
+                                    {playlistData.tracks.map((track) => (
+                                        track && track.id ? (
+                                            <TouchableOpacity
+                                                key={track.id}
+                                                style={styles.list}
+                                                onPress={() => router.push(`/(discovermedia)/song?id=${track.id}`)}
+                                            >
+                                                <View style={styles.songContainer}>
+                                                    {track.album?.images?.[0]?.url ? (
+                                                        <Image 
+                                                            source={{ uri: track.album.images[0].url }} 
+                                                            style={styles.songImage}
+                                                        />
+                                                    ) : (
+                                                        <View style={styles.songImage} />
+                                                    )}
+                                                    <View style={styles.songTextContainer}>
+                                                        <Text style={styles.songTitle} numberOfLines={1}>
+                                                            {track.name}
+                                                        </Text>
+                                                        <Text style={styles.songSubtitle} numberOfLines={1}>
+                                                            {track.artistNames?.join(', ') || 'Unknown Artist'}
+                                                        </Text>
+                                                    </View>
+                                                </View>
+                                            </TouchableOpacity>
+                                        ) : null
+                                    ))}
                                 </View>
                             </View>
-                        ))}
-                    </View>
-                </View>
+                        ) : (
+                            <View style={styles.emptyContainer}>
+                                <Text style={styles.emptyText}>No tracks available</Text>
+                            </View>
+                        )}
+                    </>
+                )}
             </ScrollView>
         </LinearGradient>
     );
@@ -162,16 +234,47 @@ const styles = StyleSheet.create({
     scrollContent: {
         paddingBottom: 40,
     },
+    loadingContainer: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingTop: 100,
+    },
+    emptyContainer: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingTop: 100,
+        paddingHorizontal: 20,
+    },
+    emptyText: {
+        color: 'white',
+        fontFamily: 'Inter-VariableFont',
+        fontSize: 16,
+        opacity: 0.6,
+        marginBottom: 8,
+    },
+    errorText: {
+        color: 'white',
+        fontFamily: 'Inter-VariableFont',
+        fontSize: 14,
+        opacity: 0.5,
+        textAlign: 'center',
+    },
     headerSection: {
         alignItems: 'center',
         gap: 12,
+        paddingHorizontal: 20,
     },
     playlistImage: {
-        backgroundColor: 'white',
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
         width: 200,
         height: 200,
         borderRadius: 18,
         marginTop: 30,
+        overflow: 'hidden',
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     playlistTitle: {
         color: 'white',
@@ -183,17 +286,20 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 10,
     },
-    creatorImage: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        backgroundColor: 'white',
-    },
     creatorName: {
         color: 'white',
         fontFamily: 'Inter-VariableFont',
         fontSize: 14,
         opacity: 0.7,
+    },
+    descriptionText: {
+        color: 'white',
+        fontFamily: 'Inter-VariableFont',
+        fontSize: 14,
+        opacity: 0.6,
+        textAlign: 'center',
+        marginTop: 8,
+        paddingHorizontal: 20,
     },
     songsSection: {
         marginTop: 40,
@@ -221,10 +327,11 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     songImage: {
-        backgroundColor: 'white',
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
         width: 60,
         height: 60,
         borderRadius: 12,
+        overflow: 'hidden',
     },
     songTextContainer: {
         flex: 1,

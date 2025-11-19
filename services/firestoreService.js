@@ -1,6 +1,7 @@
 import {
     addDoc,
     collection,
+    deleteDoc,
     doc,
     getDoc,
     getDocs,
@@ -364,6 +365,200 @@ export const updateProfilePicture = async (uid, pictureUrl) => {
     console.log('Profile picture updated:', uid);
   } catch (error) {
     console.error('Error updating profile picture:', error);
+    throw error;
+  }
+};
+
+/**
+ * Get all users except the current user (for discovery/recommendations)
+ * Only fetches public profile fields as enforced by Firestore security rules
+ * @param {string} currentUserId - Current user ID to exclude
+ * @returns {Promise<Array>} Array of user profiles with public fields
+ */
+export const getAllUsers = async (currentUserId) => {
+  try {
+    const usersRef = collection(db, 'users');
+    const usersSnap = await getDocs(usersRef);
+    
+    const users = [];
+    usersSnap.forEach((doc) => {
+      // Filter out current user
+      if (doc.id !== currentUserId) {
+        const data = doc.data();
+        users.push({
+          id: doc.id,
+          displayName: data.displayName || null,
+          profilePicture: data.profilePicture || null,
+          favoriteGenres: data.favoriteGenres || [],
+          spotifyGenres: data.spotifyGenres || [],
+          linked: {
+            spotify: {
+              connected: data.linked?.spotify?.connected || false,
+            },
+          },
+          homeSnapshot: {
+            topArtists: data.homeSnapshot?.topArtists?.slice(0, 10) || [], // Limit to 10 for comparison
+          },
+        });
+      }
+    });
+    
+    return users;
+  } catch (error) {
+    console.error('Error getting all users:', error);
+    throw error;
+  }
+};
+
+/**
+ * Get users with Spotify connected
+ * @param {string} currentUserId - Current user ID to exclude
+ * @returns {Promise<Array>} Array of users with Spotify connected
+ */
+export const getUsersWithSpotify = async (currentUserId) => {
+  try {
+    const usersRef = collection(db, 'users');
+    const q = query(usersRef, where('linked.spotify.connected', '==', true));
+    const usersSnap = await getDocs(q);
+    
+    const users = [];
+    usersSnap.forEach((doc) => {
+      // Filter out current user
+      if (doc.id !== currentUserId) {
+        const data = doc.data();
+        users.push({
+          id: doc.id,
+          displayName: data.displayName || null,
+          profilePicture: data.profilePicture || null,
+          favoriteGenres: data.favoriteGenres || [],
+          spotifyGenres: data.spotifyGenres || [],
+          linked: {
+            spotify: {
+              connected: true,
+            },
+          },
+          homeSnapshot: {
+            topArtists: data.homeSnapshot?.topArtists?.slice(0, 10) || [],
+          },
+        });
+      }
+    });
+    
+    return users;
+  } catch (error) {
+    console.error('Error getting users with Spotify:', error);
+    throw error;
+  }
+};
+
+/**
+ * Add a friend relationship
+ * Also adds the user to excludedUsers to permanently exclude them from recommendations
+ * @param {string} currentUserId - Current user ID
+ * @param {string} friendUserId - User ID to add as friend
+ */
+export const addFriend = async (currentUserId, friendUserId) => {
+  try {
+    const friendRef = doc(db, 'users', currentUserId, 'friends', friendUserId);
+    await setDoc(friendRef, {
+      friendId: friendUserId,
+      addedAt: serverTimestamp(),
+    });
+    
+    // Also add to excludedUsers to permanently exclude from recommendations
+    const excludedUserRef = doc(db, 'users', currentUserId, 'excludedUsers', friendUserId);
+    await setDoc(excludedUserRef, {
+      userId: friendUserId,
+      excludedAt: serverTimestamp(),
+    });
+    
+    console.log('Friend added:', friendUserId);
+  } catch (error) {
+    console.error('Error adding friend:', error);
+    throw error;
+  }
+};
+
+/**
+ * Remove a friend relationship
+ * @param {string} currentUserId - Current user ID
+ * @param {string} friendUserId - User ID to remove as friend
+ */
+export const removeFriend = async (currentUserId, friendUserId) => {
+  try {
+    const friendRef = doc(db, 'users', currentUserId, 'friends', friendUserId);
+    await deleteDoc(friendRef);
+    console.log('Friend removed:', friendUserId);
+  } catch (error) {
+    console.error('Error removing friend:', error);
+    throw error;
+  }
+};
+
+/**
+ * Check if two users are friends
+ * @param {string} currentUserId - Current user ID
+ * @param {string} friendUserId - User ID to check
+ * @returns {Promise<boolean>} True if friends, false otherwise
+ */
+export const isFriend = async (currentUserId, friendUserId) => {
+  try {
+    const friendRef = doc(db, 'users', currentUserId, 'friends', friendUserId);
+    const friendSnap = await getDoc(friendRef);
+    return friendSnap.exists();
+  } catch (error) {
+    console.error('Error checking friend status:', error);
+    throw error;
+  }
+};
+
+/**
+ * Get user's friends list
+ * @param {string} uid - User ID
+ * @returns {Promise<Array>} Array of friend user IDs
+ */
+export const getFriends = async (uid) => {
+  try {
+    const friendsRef = collection(db, 'users', uid, 'friends');
+    const friendsSnap = await getDocs(friendsRef);
+    
+    const friends = [];
+    friendsSnap.forEach((doc) => {
+      friends.push({
+        id: doc.id,
+        ...doc.data(),
+      });
+    });
+    
+    return friends;
+  } catch (error) {
+    console.error('Error getting friends:', error);
+    throw error;
+  }
+};
+
+/**
+ * Get user's excluded users list (users permanently excluded from recommendations)
+ * This includes both current friends and users who were previously added as friends
+ * @param {string} uid - User ID
+ * @returns {Promise<Array>} Array of excluded user IDs
+ */
+export const getExcludedUsers = async (uid) => {
+  try {
+    const excludedUsersRef = collection(db, 'users', uid, 'excludedUsers');
+    const excludedUsersSnap = await getDocs(excludedUsersRef);
+    
+    const excludedUsers = [];
+    excludedUsersSnap.forEach((doc) => {
+      excludedUsers.push({
+        id: doc.id,
+        ...doc.data(),
+      });
+    });
+    
+    return excludedUsers;
+  } catch (error) {
+    console.error('Error getting excluded users:', error);
     throw error;
   }
 };
