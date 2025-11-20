@@ -46,25 +46,83 @@ async function exchangeCodeForTokens({ code, clientId, clientSecret, redirectUri
 
 // Helper: refresh token
 async function refreshAccessToken({ refreshToken, clientId, clientSecret }) {
-  const params = new URLSearchParams();
-  params.append('grant_type', 'refresh_token');
-  params.append('refresh_token', refreshToken);
-  params.append('client_id', clientId);
-  params.append('client_secret', clientSecret);
-  const resp = await axios.post('https://accounts.spotify.com/api/token', params, {
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-  });
-  return resp.data;
+  try {
+    const params = new URLSearchParams();
+    params.append('grant_type', 'refresh_token');
+    params.append('refresh_token', refreshToken);
+    params.append('client_id', clientId);
+    params.append('client_secret', clientSecret);
+    const resp = await axios.post('https://accounts.spotify.com/api/token', params, {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+    });
+    return resp.data;
+  } catch (error) {
+    // Log detailed error information
+    if (error.response) {
+      const errorData = error.response.data || {};
+      const errorMessage = errorData.error_description || errorData.error || error.message;
+      console.error('Spotify token refresh error:', {
+        status: error.response.status,
+        error: errorData.error,
+        errorDescription: errorData.error_description,
+        fullResponse: errorData,
+      });
+      throw new Error(`Token refresh failed (${error.response.status}): ${errorMessage}`);
+    } else if (error.request) {
+      console.error('Spotify token refresh request error (no response)');
+      throw new Error('Token refresh request failed: No response from Spotify');
+    } else {
+      console.error('Spotify token refresh setup error:', error.message);
+      throw new Error(`Token refresh setup failed: ${error.message}`);
+    }
+  }
 }
 
 // Helper: Spotify API GET
 async function spotifyGet(url, accessToken) {
-  const resp = await axios.get(url, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
-  return resp.data;
+  try {
+    const resp = await axios.get(url, {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+    return resp.data;
+  } catch (error) {
+    // Log detailed error information
+    if (error.response) {
+      // The request was made and the server responded with a status code
+      // that falls out of the range of 2xx
+      const status = error.response.status;
+      const errorData = error.response.data || {};
+      
+      console.error(`Spotify API error: ${status}`, {
+        url,
+        status,
+        statusText: error.response.statusText,
+        data: errorData,
+      });
+      
+      // Handle 401 Unauthorized - token is invalid
+      if (status === 401) {
+        throw new Error(`Spotify API unauthorized (401): Token may be invalid or expired. ${errorData.error || ''}`);
+      }
+      
+      // Handle 400 Bad Request - might be invalid parameters
+      if (status === 400) {
+        throw new Error(`Spotify API bad request (400): ${errorData.error_description || errorData.error || 'Invalid request'}`);
+      }
+      
+      throw new Error(`Spotify API error: ${status} - ${JSON.stringify(errorData)}`);
+    } else if (error.request) {
+      // The request was made but no response was received
+      console.error('Spotify API request error (no response):', url);
+      throw new Error(`Spotify API request failed: ${error.message}`);
+    } else {
+      // Something happened in setting up the request
+      console.error('Spotify API setup error:', error.message);
+      throw new Error(`Spotify API setup failed: ${error.message}`);
+    }
+  }
 }
 
 // HTTPS endpoint: POST /exchangeAndSetup
@@ -471,41 +529,104 @@ exports.refreshSpotifyToken = functions
 
 // Helper: Get valid access token for user
 async function getValidAccessToken(uid) {
-  const firestore = ensureInitialized();
-  const tokenRef = firestore.collection('serviceUsers').doc(uid).collection('secrets').doc('tokens');
-  const snap = await tokenRef.get();
-  
-  if (!snap.exists) {
-    throw new Error('Tokens not found');
-  }
-  
-  const { accessToken, refreshToken, expiresAt } = snap.data();
-  
-  // Check if token is expired or about to expire (within 5 minutes)
-  if (!expiresAt || Date.now() >= (expiresAt - 5 * 60 * 1000)) {
-    // Refresh token
-    const clientId = process.env.SPOTIFY_CLIENT_ID || functions.config().spotify?.client_id;
-    const clientSecret = process.env.SPOTIFY_CLIENT_SECRET || functions.config().spotify?.client_secret;
+  try {
+    const firestore = ensureInitialized();
+    const tokenRef = firestore.collection('serviceUsers').doc(uid).collection('secrets').doc('tokens');
+    const snap = await tokenRef.get();
     
-    if (!refreshToken || !clientId || !clientSecret) {
-      throw new Error('Cannot refresh token');
+    if (!snap.exists) {
+      throw new Error('Tokens not found for user');
     }
     
-    const refreshed = await refreshAccessToken({ refreshToken, clientId, clientSecret });
-    const newAccessToken = refreshed.access_token;
-    const newExpiresIn = refreshed.expires_in;
-    const newExpiresAt = Date.now() + (newExpiresIn * 1000);
+    const { accessToken, refreshToken, expiresAt: expiresAtRaw } = snap.data();
     
-    await tokenRef.set({
-      accessToken: newAccessToken,
-      expiresAt: newExpiresAt,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp()
-    }, { merge: true });
+    if (!accessToken) {
+      throw new Error('Access token not found');
+    }
     
-    return newAccessToken;
+    // Convert expiresAt to milliseconds if it's a Date, Timestamp, or number
+    let expiresAtMs = null;
+    if (expiresAtRaw) {
+      if (expiresAtRaw instanceof Date) {
+        expiresAtMs = expiresAtRaw.getTime();
+      } else if (expiresAtRaw.toMillis) {
+        // Firestore Timestamp
+        expiresAtMs = expiresAtRaw.toMillis();
+      } else if (typeof expiresAtRaw === 'number') {
+        expiresAtMs = expiresAtRaw;
+      }
+    }
+    
+    // Check if token is expired or about to expire (within 5 minutes)
+    const isExpired = !expiresAtMs || Date.now() >= (expiresAtMs - 5 * 60 * 1000);
+    
+    if (isExpired) {
+      // Try to refresh token
+      const clientId = process.env.SPOTIFY_CLIENT_ID || functions.config().spotify?.client_id;
+      const clientSecret = process.env.SPOTIFY_CLIENT_SECRET || functions.config().spotify?.client_secret;
+      
+      if (!refreshToken || !clientId || !clientSecret) {
+        // If we can't refresh and token is expired, throw error
+        throw new Error('Cannot refresh token: missing refresh token or credentials');
+      }
+      
+      try {
+        const refreshed = await refreshAccessToken({ refreshToken, clientId, clientSecret });
+        
+        if (!refreshed.access_token) {
+          throw new Error('No access token in refresh response');
+        }
+        
+        const newAccessToken = refreshed.access_token;
+        const newExpiresIn = refreshed.expires_in || 3600; // Default to 1 hour if not provided
+        const newExpiresAt = Date.now() + (newExpiresIn * 1000);
+        
+        // Update the token, but keep the refresh token (Spotify may or may not return a new one)
+        const updateData = {
+          accessToken: newAccessToken,
+          expiresAt: newExpiresAt,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp()
+        };
+        
+        // Only update refresh token if Spotify provided a new one
+        if (refreshed.refresh_token) {
+          updateData.refreshToken = refreshed.refresh_token;
+        }
+        
+        await tokenRef.set(updateData, { merge: true });
+        
+        return newAccessToken;
+      } catch (refreshErr) {
+        console.error('Token refresh failed for user:', uid, {
+          error: refreshErr.message,
+          hasRefreshToken: !!refreshToken,
+          expiresAtMs,
+          currentTime: Date.now(),
+          isActuallyExpired: expiresAtMs ? Date.now() >= expiresAtMs : true,
+        });
+        
+        // If refresh fails but token might still be valid (not actually expired yet), try using it
+        const isActuallyExpired = !expiresAtMs || Date.now() >= expiresAtMs;
+        if (!isActuallyExpired) {
+          console.warn('Refresh failed but token not expired yet, using existing token');
+          return accessToken;
+        }
+        
+        // If the refresh token is invalid and token is actually expired, throw error
+        if (refreshErr.message.includes('400') || refreshErr.message.includes('invalid')) {
+          throw new Error('Refresh token is invalid or expired. User needs to reconnect Spotify.');
+        }
+        
+        throw new Error(`Token refresh failed: ${refreshErr.message}`);
+      }
+    }
+    
+    // Token is still valid, return it
+    return accessToken;
+  } catch (err) {
+    console.error('getValidAccessToken error:', err.message);
+    throw err;
   }
-  
-  return accessToken;
 }
 
 // Fetch Spotify Artist by ID
@@ -902,7 +1023,21 @@ exports.fetchTopArtistsByGenres = functions
         return res.status(400).json({ error: 'Missing uid or genres array' });
       }
       
-      const accessToken = await getValidAccessToken(uid);
+      let accessToken;
+      try {
+        accessToken = await getValidAccessToken(uid);
+      } catch (tokenErr) {
+        console.error('Failed to get access token:', tokenErr.message);
+        // Only return empty array if token is definitely invalid and expired
+        // Otherwise, let it try and fail naturally with Spotify API
+        if (tokenErr.message.includes('reconnect') || tokenErr.message.includes('Tokens not found')) {
+          console.warn('User needs to reconnect Spotify, returning empty array');
+          return res.json({ artists: [] });
+        }
+        // For other errors, still throw so we can see what's happening
+        throw tokenErr;
+      }
+      
       const allArtists = [];
       const seenArtistIds = new Set();
       
@@ -951,8 +1086,24 @@ exports.fetchTopArtistsByGenres = functions
             }
           }
         } catch (err) {
+          // Log error but continue with other genres
           console.warn(`Failed to fetch artists for genre ${genreId}:`, err.message);
+          
+          // If it's a 401 error, the token is invalid - stop trying other genres
+          if (err.message.includes('401') || err.message.includes('unauthorized')) {
+            console.error('Token is invalid (401), stopping genre search');
+            break;
+          }
+          // Don't throw - continue processing other genres
         }
+      }
+      
+      // If we have no artists, return empty array instead of error
+      if (allArtists.length === 0) {
+        console.warn('No artists found for genres:', genres);
+        return res.json({
+          artists: [],
+        });
       }
       
       // Shuffle all artists, then sort by popularity with some randomness
@@ -968,8 +1119,15 @@ exports.fetchTopArtistsByGenres = functions
         artists: shuffled.slice(0, 20),
       });
     } catch (err) {
-      console.error('fetchTopArtistsByGenres error', err?.response?.data || err);
-      return res.status(500).json({ error: 'Internal error' });
+      console.error('fetchTopArtistsByGenres error', {
+        message: err.message,
+        stack: err.stack,
+        response: err?.response?.data,
+      });
+      return res.status(500).json({ 
+        error: 'Internal error',
+        details: err.message 
+      });
     }
   });
 
@@ -987,7 +1145,21 @@ exports.fetchTopTracksByGenres = functions
         return res.status(400).json({ error: 'Missing uid or genres array' });
       }
       
-      const accessToken = await getValidAccessToken(uid);
+      let accessToken;
+      try {
+        accessToken = await getValidAccessToken(uid);
+      } catch (tokenErr) {
+        console.error('Failed to get access token:', tokenErr.message);
+        // Only return empty array if token is definitely invalid and expired
+        // Otherwise, let it try and fail naturally with Spotify API
+        if (tokenErr.message.includes('reconnect') || tokenErr.message.includes('Tokens not found')) {
+          console.warn('User needs to reconnect Spotify, returning empty array');
+          return res.json({ tracks: [] });
+        }
+        // For other errors, still throw so we can see what's happening
+        throw tokenErr;
+      }
+      
       const allTracks = [];
       const seenTrackIds = new Set();
       
@@ -1042,7 +1214,21 @@ exports.fetchTopTracksByGenres = functions
           }
         } catch (err) {
           console.warn(`Failed to fetch tracks for genre ${genreId}:`, err.message);
+          
+          // If it's a 401 error, the token is invalid - stop trying other genres
+          if (err.message.includes('401') || err.message.includes('unauthorized')) {
+            console.error('Token is invalid (401), stopping genre search');
+            break;
+          }
         }
+      }
+      
+      // If we have no tracks, return empty array instead of error
+      if (allTracks.length === 0) {
+        console.warn('No tracks found for genres:', genres);
+        return res.json({
+          tracks: [],
+        });
       }
       
       // Shuffle all tracks, then sort by popularity with some randomness
@@ -1058,8 +1244,15 @@ exports.fetchTopTracksByGenres = functions
         tracks: shuffled.slice(0, 20),
       });
     } catch (err) {
-      console.error('fetchTopTracksByGenres error', err?.response?.data || err);
-      return res.status(500).json({ error: 'Internal error' });
+      console.error('fetchTopTracksByGenres error', {
+        message: err.message,
+        stack: err.stack,
+        response: err?.response?.data,
+      });
+      return res.status(500).json({ 
+        error: 'Internal error',
+        details: err.message 
+      });
     }
   });
 
@@ -1114,7 +1307,21 @@ exports.fetchTopPlaylistsByGenres = functions
         return res.status(400).json({ error: 'Missing uid or genres array' });
       }
       
-      const accessToken = await getValidAccessToken(uid);
+      let accessToken;
+      try {
+        accessToken = await getValidAccessToken(uid);
+      } catch (tokenErr) {
+        console.error('Failed to get access token:', tokenErr.message);
+        // Only return empty array if token is definitely invalid and expired
+        // Otherwise, let it try and fail naturally with Spotify API
+        if (tokenErr.message.includes('reconnect') || tokenErr.message.includes('Tokens not found')) {
+          console.warn('User needs to reconnect Spotify, returning empty array');
+          return res.json({ playlists: [] });
+        }
+        // For other errors, still throw so we can see what's happening
+        throw tokenErr;
+      }
+      
       const allPlaylists = [];
       const seenPlaylistIds = new Set();
       
@@ -1162,48 +1369,67 @@ exports.fetchTopPlaylistsByGenres = functions
                 continue; // Skip search if category worked
               }
             } catch (categoryErr) {
-              console.warn(`Category ${categoryId} not found, trying search:`, categoryErr.message);
+              // Log but don't throw - fall back to search
+              console.warn(`Category ${categoryId} failed (${categoryErr.message}), trying search fallback`);
             }
           }
           
           // Fallback to search if category didn't work
-          const searchVariations = [
-            `${encodeURIComponent(spotifyGenre)}`,
-            `${encodeURIComponent(spotifyGenre)} playlist`,
-            `best ${encodeURIComponent(spotifyGenre)}`,
-          ];
-          
-          const searchQuery = searchVariations[Math.floor(Math.random() * searchVariations.length)];
-          const searchResp = await spotifyGet(
-            `https://api.spotify.com/v1/search?q=${searchQuery}&type=playlist&limit=50&offset=${randomOffset}&market=US`,
-            accessToken
-          );
-          
-          if (searchResp.playlists && searchResp.playlists.items) {
-            // Shuffle search results before adding
-            const shuffledSearchPlaylists = shuffleArray(searchResp.playlists.items);
-            for (const playlist of shuffledSearchPlaylists) {
-              if (!seenPlaylistIds.has(playlist.id)) {
-                seenPlaylistIds.add(playlist.id);
-                allPlaylists.push({
-                  id: playlist.id,
-                  name: playlist.name,
-                  description: playlist.description,
-                  images: playlist.images,
-                  tracksTotal: playlist.tracks?.total || 0,
-                  owner: playlist.owner ? {
-                    id: playlist.owner.id,
-                    displayName: playlist.owner.display_name,
-                  } : null,
-                  public: playlist.public,
-                  collaborative: playlist.collaborative,
-                  externalUrls: playlist.external_urls,
-                });
+          try {
+            const searchVariations = [
+              `${encodeURIComponent(spotifyGenre)}`,
+              `${encodeURIComponent(spotifyGenre)} playlist`,
+              `best ${encodeURIComponent(spotifyGenre)}`,
+            ];
+            
+            const searchQuery = searchVariations[Math.floor(Math.random() * searchVariations.length)];
+            const searchResp = await spotifyGet(
+              `https://api.spotify.com/v1/search?q=${searchQuery}&type=playlist&limit=50&offset=${randomOffset}&market=US`,
+              accessToken
+            );
+            
+            if (searchResp.playlists && searchResp.playlists.items) {
+              // Shuffle search results before adding
+              const shuffledSearchPlaylists = shuffleArray(searchResp.playlists.items);
+              for (const playlist of shuffledSearchPlaylists) {
+                if (!seenPlaylistIds.has(playlist.id)) {
+                  seenPlaylistIds.add(playlist.id);
+                  allPlaylists.push({
+                    id: playlist.id,
+                    name: playlist.name,
+                    description: playlist.description,
+                    images: playlist.images,
+                    tracksTotal: playlist.tracks?.total || 0,
+                    owner: playlist.owner ? {
+                      id: playlist.owner.id,
+                      displayName: playlist.owner.display_name,
+                    } : null,
+                    public: playlist.public,
+                    collaborative: playlist.collaborative,
+                    externalUrls: playlist.external_urls,
+                  });
+                }
               }
+            }
+          } catch (searchErr) {
+            // Log search error but continue with other genres
+            console.warn(`Search failed for genre ${genreId}:`, searchErr.message);
+            
+            // If it's a 401 error, the token is invalid - stop trying other genres
+            if (searchErr.message.includes('401') || searchErr.message.includes('unauthorized')) {
+              console.error('Token is invalid (401), stopping genre search');
+              throw searchErr; // Re-throw to break out of outer loop
             }
           }
         } catch (err) {
+          // Log error but continue with other genres
           console.warn(`Failed to fetch playlists for genre ${genreId}:`, err.message);
+          
+          // If it's a 401 error, the token is invalid - stop trying other genres
+          if (err.message.includes('401') || err.message.includes('unauthorized')) {
+            console.error('Token is invalid (401), stopping genre search');
+            break;
+          }
         }
       }
       
@@ -1242,6 +1468,14 @@ exports.fetchTopPlaylistsByGenres = functions
         }
       }
       
+      // If we have no playlists, return empty array instead of error
+      if (allPlaylists.length === 0) {
+        console.warn('No playlists found for genres:', genres);
+        return res.json({
+          playlists: [],
+        });
+      }
+      
       // Shuffle all playlists, then sort with some randomness
       const shuffled = shuffleArray(allPlaylists);
       shuffled.sort((a, b) => {
@@ -1256,8 +1490,15 @@ exports.fetchTopPlaylistsByGenres = functions
         playlists: shuffled.slice(0, 20),
       });
     } catch (err) {
-      console.error('fetchTopPlaylistsByGenres error', err?.response?.data || err);
-      return res.status(500).json({ error: 'Internal error', details: err.message });
+      console.error('fetchTopPlaylistsByGenres error', {
+        message: err.message,
+        stack: err.stack,
+        response: err?.response?.data,
+      });
+      return res.status(500).json({ 
+        error: 'Internal error', 
+        details: err.message 
+      });
     }
   });
 
