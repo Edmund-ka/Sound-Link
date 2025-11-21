@@ -3,7 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { doc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage';
 import React, { useEffect, useState } from 'react';
 import {
@@ -40,6 +40,14 @@ const menuItems = {
     'link-account': {
         title: 'Link Account',
         icon: 'link',
+    },
+    'terms-of-service': {
+        title: 'Terms of Service',
+        icon: 'book',
+    },
+    'privacy-policy': {
+        title: 'Privacy Policy',
+        icon: 'lock',
     },
 };
 
@@ -100,6 +108,10 @@ export default function ProfileDetailScreen() {
                 return <SettingsContent />;
             case 'link-account':
                 return <LinkAccountContent />;
+            case 'terms-of-service':
+                return <TermsOfServiceContent />;
+            case 'privacy-policy':
+                return <PrivacyPolicyContent />;
             default:
                 return <EditProfileContent user={user} />;
         }
@@ -377,10 +389,72 @@ function SettingsContent() {
 
 // Link Account Component
 function LinkAccountContent() {
-    const handleLinkAccount = (service) => {
-        Alert.alert('Link Account', `Linking ${service} account...`);
-        // TODO: Implement account linking
+    const { user } = useAuth();
+    const router = useRouter();
+    const [userData, setUserData] = useState(null);
+    const [unlinking, setUnlinking] = useState(false);
+
+    useEffect(() => {
+        if (!user?.uid) return;
+
+        const userRef = doc(db, 'users', user.uid);
+        const unsubscribe = onSnapshot(userRef, async (snap) => {
+            const data = snap.data();
+            setUserData(data);
+            
+            // Fix: If user has Spotify data but connected flag is false, update it
+            if (data?.spotify && data?.spotify?.spotifyUserId && !data?.linked?.spotify?.connected) {
+                try {
+                    await updateDoc(userRef, {
+                        'linked.spotify.connected': true,
+                        updatedAt: serverTimestamp(),
+                    });
+                    console.log('Fixed Spotify connected flag for existing user');
+                } catch (error) {
+                    console.error('Error fixing Spotify connected flag:', error);
+                }
+            }
+        }, (error) => {
+            console.error('Error fetching user data:', error);
+        });
+
+        return () => unsubscribe();
+    }, [user]);
+
+    const handleLinkSpotify = () => {
+        router.push('/(auth)/music-linking');
     };
+
+    const handleUnlinkSpotify = async () => {
+        Alert.alert(
+            'Unlink Spotify',
+            'Are you sure you want to unlink your Spotify account? This will disconnect your account and you\'ll need to reconnect to use Spotify features.',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Unlink',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            setUnlinking(true);
+                            const { unlinkSpotifyAccount } = await import('../../../services/firestoreService');
+                            await unlinkSpotifyAccount(user.uid);
+                            Alert.alert('Success', 'Spotify account unlinked successfully');
+                        } catch (error) {
+                            console.error('Error unlinking Spotify:', error);
+                            Alert.alert('Error', 'Failed to unlink Spotify account. Please try again.');
+                        } finally {
+                            setUnlinking(false);
+                        }
+                    }
+                }
+            ]
+        );
+    };
+
+    const isConnected = userData?.linked?.spotify?.connected;
+    const spotifyDisplayName = userData?.spotify?.displayName;
+    const spotifyImageUrl = userData?.spotify?.imageUrl;
 
     return (
         <View style={styles.linkAccountContent}>
@@ -391,19 +465,216 @@ function LinkAccountContent() {
             <View style={styles.accountOptions}>
                 <TouchableOpacity 
                     style={styles.accountOption}
-                    onPress={() => handleLinkAccount('Spotify')}
+                    onPress={isConnected ? undefined : handleLinkSpotify}
+                    disabled={unlinking}
                 >
                     <View style={styles.accountOptionLeft}>
-                        <View style={[styles.accountIcon, { backgroundColor: '#1DB954' }]}>
-                            <Text style={styles.accountIconText}>S</Text>
-                        </View>
+                        {spotifyImageUrl ? (
+                            <Image 
+                                source={{ uri: spotifyImageUrl }} 
+                                style={styles.accountIconImage}
+                            />
+                        ) : (
+                            <View style={[styles.accountIcon, { backgroundColor: '#1DB954' }]}>
+                                <Text style={styles.accountIconText}>S</Text>
+                            </View>
+                        )}
                         <View>
                             <Text style={styles.accountOptionTitle}>Spotify</Text>
-                            <Text style={styles.accountOptionSubtitle}>Not connected</Text>
+                            {isConnected ? (
+                                <View style={styles.connectedStatus}>
+                                    <Ionicons name="checkmark-circle" size={16} color="#1DB954" />
+                                    <Text style={styles.accountOptionSubtitleConnected}>
+                                        {spotifyDisplayName || 'Connected'}
+                                    </Text>
+                                </View>
+                            ) : (
+                                <Text style={styles.accountOptionSubtitle}>Not connected</Text>
+                            )}
                         </View>
                     </View>
-                    <AntDesign name="right" size={20} color="rgba(255, 255, 255, 0.6)" />
+                    {isConnected ? (
+                        <TouchableOpacity
+                            onPress={handleUnlinkSpotify}
+                            disabled={unlinking}
+                            style={styles.unlinkButton}
+                        >
+                            {unlinking ? (
+                                <ActivityIndicator size="small" color="#ff4444" />
+                            ) : (
+                                <Text style={styles.unlinkButtonText}>Unlink</Text>
+                            )}
+                        </TouchableOpacity>
+                    ) : (
+                        <AntDesign name="right" size={20} color="rgba(255, 255, 255, 0.6)" />
+                    )}
                 </TouchableOpacity>
+            </View>
+        </View>
+    );
+}
+
+// Terms of Service Component
+function TermsOfServiceContent() {
+    return (
+        <View style={styles.legalContent}>
+            <Text style={styles.legalTitle}>Terms of Service</Text>
+            <Text style={styles.legalLastUpdated}>Last Updated: {new Date().toLocaleDateString()}</Text>
+            
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>1. Acceptance of Terms</Text>
+                <Text style={styles.legalText}>
+                    By accessing and using Sound-Link, you accept and agree to be bound by the terms and provision of this agreement. If you do not agree to abide by the above, please do not use this service.
+                </Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>2. Use License</Text>
+                <Text style={styles.legalText}>
+                    Permission is granted to temporarily use Sound-Link for personal, non-commercial transitory viewing only. This is the grant of a license, not a transfer of title, and under this license you may not:
+                </Text>
+                <Text style={styles.legalBullet}>• Modify or copy the materials</Text>
+                <Text style={styles.legalBullet}>• Use the materials for any commercial purpose</Text>
+                <Text style={styles.legalBullet}>• Attempt to reverse engineer any software contained in Sound-Link</Text>
+                <Text style={styles.legalBullet}>• Remove any copyright or other proprietary notations from the materials</Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>3. User Accounts</Text>
+                <Text style={styles.legalText}>
+                    You are responsible for maintaining the confidentiality of your account and password. You agree to accept responsibility for all activities that occur under your account or password.
+                </Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>4. Content and Conduct</Text>
+                <Text style={styles.legalText}>
+                    You agree not to use Sound-Link to upload, post, or transmit any content that is unlawful, harmful, threatening, abusive, or otherwise objectionable. You are solely responsible for the content you share on the platform.
+                </Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>5. Third-Party Services</Text>
+                <Text style={styles.legalText}>
+                    Sound-Link may integrate with third-party services such as Spotify. Your use of these services is subject to their respective terms of service and privacy policies.
+                </Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>6. Limitation of Liability</Text>
+                <Text style={styles.legalText}>
+                    In no event shall Sound-Link or its suppliers be liable for any damages (including, without limitation, damages for loss of data or profit, or due to business interruption) arising out of the use or inability to use the materials on Sound-Link.
+                </Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>7. Changes to Terms</Text>
+                <Text style={styles.legalText}>
+                    Sound-Link may revise these terms of service at any time without notice. By using this service you are agreeing to be bound by the then current version of these terms of service.
+                </Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>8. Contact Information</Text>
+                <Text style={styles.legalText}>
+                    If you have any questions about these Terms of Service, please contact us through the app or at support@soundlink.com
+                </Text>
+            </View>
+        </View>
+    );
+}
+
+// Privacy Policy Component
+function PrivacyPolicyContent() {
+    return (
+        <View style={styles.legalContent}>
+            <Text style={styles.legalTitle}>Privacy Policy</Text>
+            <Text style={styles.legalLastUpdated}>Last Updated: {new Date().toLocaleDateString()}</Text>
+            
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>1. Introduction</Text>
+                <Text style={styles.legalText}>
+                    Sound-Link ("we," "our," or "us") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our mobile application.
+                </Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>2. Information We Collect</Text>
+                <Text style={styles.legalText}>
+                    We collect information that you provide directly to us, including:
+                </Text>
+                <Text style={styles.legalBullet}>• Account information (name, email, profile picture)</Text>
+                <Text style={styles.legalBullet}>• Music preferences and listening history</Text>
+                <Text style={styles.legalBullet}>• Content you create, share, or post</Text>
+                <Text style={styles.legalBullet}>• Information from connected third-party services (e.g., Spotify)</Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>3. How We Use Your Information</Text>
+                <Text style={styles.legalText}>
+                    We use the information we collect to:
+                </Text>
+                <Text style={styles.legalBullet}>• Provide, maintain, and improve our services</Text>
+                <Text style={styles.legalBullet}>• Personalize your experience</Text>
+                <Text style={styles.legalBullet}>• Communicate with you about your account and our services</Text>
+                <Text style={styles.legalBullet}>• Detect, prevent, and address technical issues</Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>4. Information Sharing</Text>
+                <Text style={styles.legalText}>
+                    We do not sell your personal information. We may share your information only in the following circumstances:
+                </Text>
+                <Text style={styles.legalBullet}>• With your consent</Text>
+                <Text style={styles.legalBullet}>• To comply with legal obligations</Text>
+                <Text style={styles.legalBullet}>• To protect our rights and safety</Text>
+                <Text style={styles.legalBullet}>• With service providers who assist us in operating our app</Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>5. Data Security</Text>
+                <Text style={styles.legalText}>
+                    We implement appropriate technical and organizational security measures to protect your personal information. However, no method of transmission over the internet is 100% secure.
+                </Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>6. Third-Party Services</Text>
+                <Text style={styles.legalText}>
+                    Our app may contain links to third-party services (such as Spotify). We are not responsible for the privacy practices of these third parties. We encourage you to review their privacy policies.
+                </Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>7. Your Rights</Text>
+                <Text style={styles.legalText}>
+                    You have the right to:
+                </Text>
+                <Text style={styles.legalBullet}>• Access and update your personal information</Text>
+                <Text style={styles.legalBullet}>• Delete your account and associated data</Text>
+                <Text style={styles.legalBullet}>• Opt-out of certain data collection practices</Text>
+                <Text style={styles.legalBullet}>• Request a copy of your data</Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>8. Children's Privacy</Text>
+                <Text style={styles.legalText}>
+                    Our service is not intended for children under the age of 13. We do not knowingly collect personal information from children under 13.
+                </Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>9. Changes to This Policy</Text>
+                <Text style={styles.legalText}>
+                    We may update this Privacy Policy from time to time. We will notify you of any changes by posting the new Privacy Policy on this page and updating the "Last Updated" date.
+                </Text>
+            </View>
+
+            <View style={styles.legalSection}>
+                <Text style={styles.legalSectionTitle}>10. Contact Us</Text>
+                <Text style={styles.legalText}>
+                    If you have any questions about this Privacy Policy, please contact us at privacy@soundlink.com
+                </Text>
             </View>
         </View>
     );
@@ -671,6 +942,78 @@ const styles = StyleSheet.create({
     accountOptionSubtitle: {
         color: 'rgba(255, 255, 255, 0.6)',
         fontSize: 14,
+    },
+    accountIconImage: {
+        width: 48,
+        height: 48,
+        borderRadius: 24,
+    },
+    connectedStatus: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: 4,
+    },
+    accountOptionSubtitleConnected: {
+        color: '#1DB954',
+        fontSize: 14,
+        fontWeight: '600',
+    },
+    unlinkButton: {
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 6,
+        backgroundColor: 'rgba(255, 68, 68, 0.2)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 68, 68, 0.5)',
+    },
+    unlinkButtonText: {
+        color: '#ff4444',
+        fontSize: 14,
+        fontWeight: '600',
+    },
+    // Legal Content Styles
+    legalContent: {
+        padding: 20,
+        paddingBottom: 40,
+    },
+    legalTitle: {
+        color: 'white',
+        fontSize: 28,
+        fontWeight: 'bold',
+        marginBottom: 8,
+        fontFamily: 'InstrumentSerif-Regular',
+    },
+    legalLastUpdated: {
+        color: 'rgba(255, 255, 255, 0.6)',
+        fontSize: 14,
+        marginBottom: 24,
+        fontFamily: 'InstrumentSerif-Regular',
+    },
+    legalSection: {
+        marginBottom: 24,
+    },
+    legalSectionTitle: {
+        color: 'white',
+        fontSize: 20,
+        fontWeight: 'bold',
+        marginBottom: 12,
+        fontFamily: 'InstrumentSerif-Regular',
+    },
+    legalText: {
+        color: 'rgba(255, 255, 255, 0.9)',
+        fontSize: 16,
+        lineHeight: 24,
+        marginBottom: 8,
+        fontFamily: 'InstrumentSerif-Regular',
+    },
+    legalBullet: {
+        color: 'rgba(255, 255, 255, 0.9)',
+        fontSize: 16,
+        lineHeight: 24,
+        marginLeft: 16,
+        marginBottom: 4,
+        fontFamily: 'InstrumentSerif-Regular',
     },
 });
 

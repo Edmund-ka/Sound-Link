@@ -128,17 +128,46 @@ export default function Profile(){
                 >
                    <AntDesign name="link" size={24} color="white" />
                       <Text style={styles.optionText}>Link Account</Text>
-                          <AntDesign name="right" size={20} color="white"/>
+                      <View style={styles.linkAccountStatusContainer}>
+                          {userData?.linked?.spotify?.connected ? (
+                              <View style={styles.linkAccountStatus}>
+                                  <Ionicons name="checkmark-circle" size={18} color="#1DB954" />
+                                  <Text style={styles.linkAccountStatusText}>
+                                      Connected
+                                  </Text>
+                              </View>
+                          ) : (
+                              <View style={styles.linkAccountStatusNotConnected}>
+                                  <Ionicons name="close-circle" size={18} color="rgba(255, 255, 255, 0.6)" />
+                                  <Text style={styles.linkAccountStatusTextNotConnected}>
+                                      Not Connected
+                                  </Text>
+                              </View>
+                          )}
+                          <AntDesign name="right" size={20} color="white" style={styles.linkAccountArrow}/>
+                      </View>
                 </TouchableOpacity>
 
                 
-                  <TouchableOpacity style={styles.optionRow}>
+                  <TouchableOpacity 
+                    style={styles.optionRow}
+                    onPress={() => router.push({
+                        pathname: '/(tabs)/profile/[id]',
+                        params: { id: 'terms-of-service' }
+                    })}
+                  >
                   <Ionicons name="book-outline" size={24} color="white" />
                        <Text style={styles.optionText}>Terms of Service</Text>
                            <AntDesign name="right" size={20} color="white"/>
                   </TouchableOpacity>
 
-                  <TouchableOpacity style={styles.optionRow}>
+                  <TouchableOpacity 
+                    style={styles.optionRow}
+                    onPress={() => router.push({
+                        pathname: '/(tabs)/profile/[id]',
+                        params: { id: 'privacy-policy' }
+                    })}
+                  >
                     <AntDesign name="lock" size={24} color="white" />
                        <Text style={styles.optionText}>Privacy Policy</Text>
                            <AntDesign name="right" size={20} color="white"/>
@@ -279,6 +308,36 @@ const styles = StyleSheet.create({
         color: 'rgba(255, 255, 255, 0.6)',
         fontSize: 18,
         fontFamily: 'InstrumentSerif-Regular',
+      },
+      linkAccountStatusContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+      },
+      linkAccountStatus: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+      },
+      linkAccountStatusText: {
+        color: '#1DB954',
+        fontSize: 14,
+        fontWeight: '600',
+        fontFamily: 'InstrumentSerif-Regular',
+      },
+      linkAccountStatusNotConnected: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+      },
+      linkAccountStatusTextNotConnected: {
+        color: 'rgba(255, 255, 255, 0.6)',
+        fontSize: 14,
+        fontWeight: '600',
+        fontFamily: 'InstrumentSerif-Regular',
+      },
+      linkAccountArrow: {
+        marginLeft: 4,
       },
 
       logContainer: {
