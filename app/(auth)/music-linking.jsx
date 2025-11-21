@@ -2,11 +2,12 @@ import FontAwesome6 from '@expo/vector-icons/FontAwesome6';
 import * as AuthSession from 'expo-auth-session';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../../constants/Colors.js';
 import { exchangeCodeAndSetup, waitForHomeSnapshot } from '../../services/spotifyLinkingService';
-import { auth } from '../../utils/firebase.js';
+import { auth, db } from '../../utils/firebase.js';
 
 export default function MusicLinkingScreen() {
   const router = useRouter();
@@ -94,6 +95,20 @@ export default function MusicLinkingScreen() {
       const userDoc = await waitForHomeSnapshot({ uid: currentUser.uid, timeoutMs: 15000 });
       
       console.log('Spotify setup complete!', userDoc);
+      
+      // Ensure the linked.spotify.connected field is set to true
+      // The Cloud Function might not set this field, so we update it client-side
+      try {
+        const userRef = doc(db, 'users', currentUser.uid);
+        await updateDoc(userRef, {
+          'linked.spotify.connected': true,
+          updatedAt: serverTimestamp(),
+        });
+        console.log('Spotify connected flag updated to true');
+      } catch (error) {
+        console.error('Error updating Spotify connected flag:', error);
+        // Don't throw - connection is still successful even if this update fails
+      }
       
       // Navigate to home page after successful connection
       // Use replace to avoid navigation stack issues and add small delay for cleanup
