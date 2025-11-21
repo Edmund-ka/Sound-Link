@@ -19,6 +19,24 @@ const firebaseConfig = {
   measurementId: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID
 };
 
+// Validate required Firebase configuration
+const requiredConfigKeys = [
+  'apiKey',
+  'authDomain',
+  'projectId',
+  'storageBucket',
+  'messagingSenderId',
+  'appId'
+];
+
+const missingKeys = requiredConfigKeys.filter(key => !firebaseConfig[key]);
+
+if (missingKeys.length > 0) {
+  const errorMessage = `Missing required Firebase environment variables: ${missingKeys.join(', ')}. Please create a .env.local file with EXPO_PUBLIC_FIREBASE_* variables.`;
+  console.error('Firebase Configuration Error:', errorMessage);
+  throw new Error(errorMessage);
+}
+
 // Initialize Firebase
 export const app = initializeApp(firebaseConfig);
 
