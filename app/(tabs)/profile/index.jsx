@@ -73,10 +73,15 @@ export default function Profile(){
                     <Text style={styles.userName}>
                       {userData?.displayName || user?.displayName || 'User'}
                     </Text>
-                    {userData?.linked?.spotify?.connected && (
+                    {userData?.linked?.spotify?.connected ? (
                       <View style={styles.spotifyBadge}>
                         <Ionicons name="musical-notes" size={24} color="#1DB954" />
                         <Text style={styles.spotifyBadgeText}>Spotify Connected</Text>
+                      </View>
+                    ) : (
+                      <View style={styles.spotifyBadgeNotConnected}>
+                        <Ionicons name="musical-notes-outline" size={24} color="#ff4444" />
+                        <Text style={styles.spotifyBadgeTextNotConnected}>Spotify Not Connected</Text>
                       </View>
                     )}
                   </View>
@@ -278,6 +283,21 @@ const styles = StyleSheet.create({
       },
       spotifyBadgeText: {
         color: '#1DB954',
+        fontSize: 20,
+        fontWeight: 'bold',
+        fontFamily: 'InstrumentSerif-Regular',
+      },
+      spotifyBadgeNotConnected: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(255, 68, 68, 0.2)',
+        paddingHorizontal: 15,
+        paddingVertical: 6,
+        borderRadius: 15,
+        gap: 7,
+      },
+      spotifyBadgeTextNotConnected: {
+        color: '#ff4444',
         fontSize: 20,
         fontWeight: 'bold',
         fontFamily: 'InstrumentSerif-Regular',
