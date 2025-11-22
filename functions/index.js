@@ -1154,20 +1154,23 @@ exports.fetchFeaturedPlaylists = functions
         accessToken
       );
       
-      const playlists = data.playlists?.items?.map(playlist => ({
-        id: playlist.id,
-        name: playlist.name,
-        description: playlist.description,
-        images: playlist.images,
-        tracksTotal: playlist.tracks?.total || 0,
-        owner: playlist.owner ? {
-          id: playlist.owner.id,
-          displayName: playlist.owner.display_name,
-        } : null,
-        public: playlist.public,
-        collaborative: playlist.collaborative,
-        externalUrls: playlist.external_urls,
-      })) || [];
+      // Filter out null items and map to playlist objects
+      const playlists = (data.playlists?.items || [])
+        .filter(playlist => playlist && playlist.id) // Filter out null/invalid playlists
+        .map(playlist => ({
+          id: playlist.id,
+          name: playlist.name || 'Untitled Playlist',
+          description: playlist.description || '',
+          images: playlist.images || [],
+          tracksTotal: playlist.tracks?.total || 0,
+          owner: playlist.owner ? {
+            id: playlist.owner.id,
+            displayName: playlist.owner.display_name || 'Unknown',
+          } : null,
+          public: playlist.public !== undefined ? playlist.public : true,
+          collaborative: playlist.collaborative || false,
+          externalUrls: playlist.external_urls || {},
+        }));
       
       return res.json({ playlists });
     } catch (err) {
