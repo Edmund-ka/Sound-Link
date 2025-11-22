@@ -58,6 +58,38 @@ service cloud.firestore {
         allow read, write: if request.auth != null;
       }
     }
+    
+    // Public group chats - anyone can read public chats
+    match /publicChats/{chatId} {
+      // Anyone authenticated can read public chats
+      allow read: if request.auth != null;
+      
+      // Anyone authenticated can create a public chat
+      allow create: if request.auth != null && 
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.isPublic == true;
+      
+      // Only creator or members can update (for joining/leaving)
+      allow update: if request.auth != null && (
+        resource.data.createdBy == request.auth.uid ||
+        request.auth.uid in resource.data.members
+      );
+      
+      // Only creator can delete
+      allow delete: if request.auth != null && 
+        resource.data.createdBy == request.auth.uid;
+      
+      // Chat messages subcollection
+      match /messages/{messageId} {
+        // Members can read messages
+        allow read: if request.auth != null && 
+          request.auth.uid in get(/databases/$(database)/documents/publicChats/$(chatId)).data.members;
+        
+        // Members can create messages
+        allow create: if request.auth != null && 
+          request.auth.uid in get(/databases/$(database)/documents/publicChats/$(chatId)).data.members;
+      }
+    }
   }
 }
 

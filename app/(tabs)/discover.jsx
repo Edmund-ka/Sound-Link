@@ -1,15 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { doc, onSnapshot } from 'firebase/firestore';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Animated, Image, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import PublicChatCard from '../../components/PublicChatCard.jsx';
 import SimilarityBadge from '../../components/SimilarityBadge.jsx';
+import SpotifyConnectionModal from '../../components/SpotifyConnectionModal.jsx';
 import { IconSymbol } from '../../components/ui/icon-symbol.jsx';
 import { Colors } from '../../constants/Colors.js';
-import { getRecommendedUsers, getUserWeightedGenres } from '../../services/discoveryService.js';
-import { fetchTopArtistsByGenres, fetchTopTracksByGenres, fetchTopPlaylistsByGenres } from '../../services/spotifyService.js';
 import { useAuth } from '../../hooks/useAuth.js';
+import { fetchWithCache } from '../../services/contentCache.js';
+import { getRecommendedUsers, getUserWeightedGenres } from '../../services/discoveryService.js';
+import { getPublicChats } from '../../services/firestoreService.js';
+import { fetchFeaturedPlaylists, fetchNewReleases, fetchTopArtistsByGenres, fetchTopPlaylistsByGenres, fetchTopTracksByGenres, fetchTrendingTracks, searchSpotify } from '../../services/spotifyService.js';
 import { db } from '../../utils/firebase.js';
 
 export default function DiscoverScreen() {
@@ -22,16 +27,34 @@ export default function DiscoverScreen() {
     const [topArtists, setTopArtists] = useState([]);
     const [topTracks, setTopTracks] = useState([]);
     const [topPlaylists, setTopPlaylists] = useState([]);
+    const [featuredPlaylists, setFeaturedPlaylists] = useState([]);
+    const [newReleases, setNewReleases] = useState([]);
+    const [trendingTracks, setTrendingTracks] = useState([]);
+    const [trendingArtists, setTrendingArtists] = useState([]);
+    const [publicChats, setPublicChats] = useState([]);
     const [loadingContent, setLoadingContent] = useState(true);
     const [loadingArtists, setLoadingArtists] = useState(false);
     const [loadingTracks, setLoadingTracks] = useState(false);
     const [loadingPlaylists, setLoadingPlaylists] = useState(false);
+    const [loadingFeatured, setLoadingFeatured] = useState(false);
+    const [loadingNewReleases, setLoadingNewReleases] = useState(false);
+    const [loadingTrending, setLoadingTrending] = useState(false);
+    const [loadingPublicChats, setLoadingPublicChats] = useState(false);
+    const [refreshing, setRefreshing] = useState(false);
+    const [showSpotifyModal, setShowSpotifyModal] = useState(false);
+    const [searchResults, setSearchResults] = useState({ artists: [], tracks: [], playlists: [] });
+    const [searchingMusic, setSearchingMusic] = useState(false);
     const searchInputRef = useRef(null);
     const searchHeight = useRef(new Animated.Value(0)).current;
+    const searchTimeout = useRef(null);
     const artistRefreshRotation = useRef(new Animated.Value(0)).current;
     const trackRefreshRotation = useRef(new Animated.Value(0)).current;
     const playlistRefreshRotation = useRef(new Animated.Value(0)).current;
     const userRefreshRotation = useRef(new Animated.Value(0)).current;
+    const featuredRefreshRotation = useRef(new Animated.Value(0)).current;
+    const newReleasesRefreshRotation = useRef(new Animated.Value(0)).current;
+    const trendingRefreshRotation = useRef(new Animated.Value(0)).current;
+    const chatsRefreshRotation = useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
         if (!user?.uid) return;
@@ -47,6 +70,23 @@ export default function DiscoverScreen() {
 
         return () => unsubscribe();
     }, [user]);
+
+    // Check and show Spotify modal for non-connected users
+    useEffect(() => {
+        const checkSpotifyModal = async () => {
+            if (!user?.uid || !userData) return;
+            
+            const hasSpotify = userData.linked?.spotify?.connected;
+            const modalDismissed = await AsyncStorage.getItem(`spotifyModalDismissed_${user.uid}`);
+            
+            if (!hasSpotify && !modalDismissed) {
+                // Show modal after a short delay
+                setTimeout(() => setShowSpotifyModal(true), 2000);
+            }
+        };
+        
+        checkSpotifyModal();
+    }, [user, userData]);
 
     useEffect(() => {
         if (!user?.uid) return;
@@ -67,6 +107,50 @@ export default function DiscoverScreen() {
         fetchRecommendedUsers();
     }, [user]);
 
+    // Fetch generic content (works for all users) with caching
+    useEffect(() => {
+        const fetchGenericContent = async () => {
+            try {
+                // Fetch featured playlists, new releases, trending content, and public chats in parallel
+                // Use caching to reduce API calls
+                const [featured, releases, trending, chats] = await Promise.all([
+                    fetchWithCache('featured_playlists', () => fetchFeaturedPlaylists(20)).catch(err => {
+                        console.error('Error fetching featured playlists:', err);
+                        return [];
+                    }),
+                    fetchWithCache('new_releases', () => fetchNewReleases(20)).catch(err => {
+                        console.error('Error fetching new releases:', err);
+                        return [];
+                    }),
+                    fetchWithCache('trending_tracks', () => fetchTrendingTracks(20)).catch(err => {
+                        console.error('Error fetching trending tracks:', err);
+                        return [];
+                    }),
+                    fetchWithCache('public_chats', () => getPublicChats(20)).catch(err => {
+                        console.error('Error fetching public chats:', err);
+                        return [];
+                    }),
+                ]);
+
+                setFeaturedPlaylists(featured);
+                setNewReleases(releases);
+                setTrendingTracks(trending);
+                setPublicChats(chats);
+
+                console.log('Fetched generic content:', {
+                    featured: featured.length,
+                    releases: releases.length,
+                    trending: trending.length,
+                    chats: chats.length
+                });
+            } catch (error) {
+                console.error('Error fetching generic content:', error);
+            }
+        };
+
+        fetchGenericContent();
+    }, []);
+
     useEffect(() => {
         if (!user?.uid || !userData) return;
 
@@ -75,37 +159,24 @@ export default function DiscoverScreen() {
             try {
                 setLoadingContent(true);
                 
-                // Get user's weighted genres
+                // Get user's weighted genres (will fallback to defaults if none)
                 const weightedGenres = getUserWeightedGenres(userData);
                 
-                if (weightedGenres.length === 0) {
-                    console.log('No genres available for user');
-                    setLoadingContent(false);
-                    return;
-                }
-
-                // Check if user has Spotify connected
-                if (!userData.linked?.spotify?.connected) {
-                    console.log('User does not have Spotify connected');
-                    setLoadingContent(false);
-                    return;
-                }
-
                 console.log('Fetching genre-based content with genres:', weightedGenres);
                 
                 // Fetch all content in parallel
+                // These work for both Spotify-connected and non-connected users
                 const [artists, tracks, playlists] = await Promise.all([
-                    fetchTopArtistsByGenres(user.uid, weightedGenres).catch(err => {
+                    fetchTopArtistsByGenres(weightedGenres).catch(err => {
                         console.error('Error fetching top artists:', err);
                         return [];
                     }),
-                    fetchTopTracksByGenres(user.uid, weightedGenres).catch(err => {
+                    fetchTopTracksByGenres(weightedGenres).catch(err => {
                         console.error('Error fetching top tracks:', err);
                         return [];
                     }),
-                    fetchTopPlaylistsByGenres(user.uid, weightedGenres).catch(err => {
+                    fetchTopPlaylistsByGenres(weightedGenres).catch(err => {
                         console.error('Error fetching top playlists:', err);
-                        console.error('Playlist error details:', err.message, err.stack);
                         return [];
                     }),
                 ]);
@@ -200,16 +271,79 @@ export default function DiscoverScreen() {
         }
     }, [loadingUsers]);
 
+    useEffect(() => {
+        if (loadingFeatured) {
+            const animation = Animated.loop(
+                Animated.timing(featuredRefreshRotation, {
+                    toValue: 1,
+                    duration: 1000,
+                    useNativeDriver: true,
+                })
+            );
+            animation.start();
+            return () => animation.stop();
+        } else {
+            featuredRefreshRotation.setValue(0);
+        }
+    }, [loadingFeatured]);
+
+    useEffect(() => {
+        if (loadingNewReleases) {
+            const animation = Animated.loop(
+                Animated.timing(newReleasesRefreshRotation, {
+                    toValue: 1,
+                    duration: 1000,
+                    useNativeDriver: true,
+                })
+            );
+            animation.start();
+            return () => animation.stop();
+        } else {
+            newReleasesRefreshRotation.setValue(0);
+        }
+    }, [loadingNewReleases]);
+
+    useEffect(() => {
+        if (loadingTrending) {
+            const animation = Animated.loop(
+                Animated.timing(trendingRefreshRotation, {
+                    toValue: 1,
+                    duration: 1000,
+                    useNativeDriver: true,
+                })
+            );
+            animation.start();
+            return () => animation.stop();
+        } else {
+            trendingRefreshRotation.setValue(0);
+        }
+    }, [loadingTrending]);
+
+    useEffect(() => {
+        if (loadingPublicChats) {
+            const animation = Animated.loop(
+                Animated.timing(chatsRefreshRotation, {
+                    toValue: 1,
+                    duration: 1000,
+                    useNativeDriver: true,
+                })
+            );
+            animation.start();
+            return () => animation.stop();
+        } else {
+            chatsRefreshRotation.setValue(0);
+        }
+    }, [loadingPublicChats]);
+
     // Refresh functions for each category
     const refreshArtists = async () => {
-        if (!user?.uid || !userData?.linked?.spotify?.connected) return;
+        if (!user?.uid || !userData) return;
         
         const weightedGenres = getWeightedGenres();
-        if (weightedGenres.length === 0) return;
 
         try {
             setLoadingArtists(true);
-            const artists = await fetchTopArtistsByGenres(user.uid, weightedGenres);
+            const artists = await fetchTopArtistsByGenres(weightedGenres);
             setTopArtists(artists);
         } catch (error) {
             console.error('Error refreshing artists:', error);
@@ -219,14 +353,13 @@ export default function DiscoverScreen() {
     };
 
     const refreshTracks = async () => {
-        if (!user?.uid || !userData?.linked?.spotify?.connected) return;
+        if (!user?.uid || !userData) return;
         
         const weightedGenres = getWeightedGenres();
-        if (weightedGenres.length === 0) return;
 
         try {
             setLoadingTracks(true);
-            const tracks = await fetchTopTracksByGenres(user.uid, weightedGenres);
+            const tracks = await fetchTopTracksByGenres(weightedGenres);
             setTopTracks(tracks);
         } catch (error) {
             console.error('Error refreshing tracks:', error);
@@ -236,14 +369,13 @@ export default function DiscoverScreen() {
     };
 
     const refreshPlaylists = async () => {
-        if (!user?.uid || !userData?.linked?.spotify?.connected) return;
+        if (!user?.uid || !userData) return;
         
         const weightedGenres = getWeightedGenres();
-        if (weightedGenres.length === 0) return;
 
         try {
             setLoadingPlaylists(true);
-            const playlists = await fetchTopPlaylistsByGenres(user.uid, weightedGenres);
+            const playlists = await fetchTopPlaylistsByGenres(weightedGenres);
             setTopPlaylists(playlists);
         } catch (error) {
             console.error('Error refreshing playlists:', error);
@@ -263,6 +395,81 @@ export default function DiscoverScreen() {
             console.error('Error refreshing users:', error);
         } finally {
             setLoadingUsers(false);
+        }
+    };
+
+    const refreshFeaturedPlaylists = async () => {
+        try {
+            setLoadingFeatured(true);
+            const playlists = await fetchFeaturedPlaylists(20);
+            setFeaturedPlaylists(playlists);
+        } catch (error) {
+            console.error('Error refreshing featured playlists:', error);
+        } finally {
+            setLoadingFeatured(false);
+        }
+    };
+
+    const refreshNewReleases = async () => {
+        try {
+            setLoadingNewReleases(true);
+            const releases = await fetchNewReleases(20);
+            setNewReleases(releases);
+        } catch (error) {
+            console.error('Error refreshing new releases:', error);
+        } finally {
+            setLoadingNewReleases(false);
+        }
+    };
+
+    const refreshTrendingTracks = async () => {
+        try {
+            setLoadingTrending(true);
+            const tracks = await fetchTrendingTracks(20);
+            setTrendingTracks(tracks);
+        } catch (error) {
+            console.error('Error refreshing trending tracks:', error);
+        } finally {
+            setLoadingTrending(false);
+        }
+    };
+
+    const refreshPublicChats = async () => {
+        try {
+            setLoadingPublicChats(true);
+            const chats = await getPublicChats(20);
+            setPublicChats(chats);
+        } catch (error) {
+            console.error('Error refreshing public chats:', error);
+        } finally {
+            setLoadingPublicChats(false);
+        }
+    };
+
+    const onRefresh = async () => {
+        setRefreshing(true);
+        await Promise.all([
+            refreshUsers(),
+            refreshArtists(),
+            refreshTracks(),
+            refreshPlaylists(),
+            refreshFeaturedPlaylists(),
+            refreshNewReleases(),
+            refreshTrendingTracks(),
+            refreshPublicChats(),
+        ]);
+        setRefreshing(false);
+    };
+
+    const handleSpotifyConnect = () => {
+        setShowSpotifyModal(false);
+        router.push('/(auth)/music-linking');
+    };
+
+    const handleSpotifyModalDismiss = async () => {
+        setShowSpotifyModal(false);
+        if (user?.uid) {
+            await AsyncStorage.setItem(`spotifyModalDismissed_${user.uid}`, 'true');
         }
     };
 
@@ -292,6 +499,10 @@ export default function DiscoverScreen() {
 
     const collapseSearch = () => {
         setSearchQuery('');
+        setSearchResults({ artists: [], tracks: [], playlists: [] });
+        if (searchTimeout.current) {
+            clearTimeout(searchTimeout.current);
+        }
         Animated.timing(searchHeight, {
             toValue: 0,
             duration: 300,
@@ -301,6 +512,36 @@ export default function DiscoverScreen() {
         });
     };
 
+    // Handle search query changes with debounce
+    const handleSearchChange = (text) => {
+        setSearchQuery(text);
+        
+        // Clear previous timeout
+        if (searchTimeout.current) {
+            clearTimeout(searchTimeout.current);
+        }
+        
+        // If search is empty, clear results
+        if (!text.trim()) {
+            setSearchResults({ artists: [], tracks: [], playlists: [] });
+            return;
+        }
+        
+        // Debounce search
+        searchTimeout.current = setTimeout(async () => {
+            try {
+                setSearchingMusic(true);
+                const results = await searchSpotify(text, ['artist', 'track', 'playlist'], 5);
+                setSearchResults(results);
+            } catch (error) {
+                console.error('Error searching music:', error);
+                setSearchResults({ artists: [], tracks: [], playlists: [] });
+            } finally {
+                setSearchingMusic(false);
+            }
+        }, 500);
+    };
+
     // Filter recommended users based on search query
     const filteredRecommendedUsers = recommendedUsers.filter(user => {
         if (!searchQuery.trim()) return true;
@@ -308,6 +549,14 @@ export default function DiscoverScreen() {
         const query = searchQuery.toLowerCase();
         return displayName.includes(query);
     });
+
+    // Check if we have any search results
+    const hasSearchResults = searchQuery.trim() && (
+        searchResults.artists.length > 0 ||
+        searchResults.tracks.length > 0 ||
+        searchResults.playlists.length > 0 ||
+        filteredRecommendedUsers.length > 0
+    );
 
     return (
         <LinearGradient
@@ -340,10 +589,10 @@ export default function DiscoverScreen() {
                     <TextInput
                         ref={searchInputRef}
                         style={styles.searchInput}
-                        placeholder="Search users..."
+                        placeholder="Search music, artists, users..."
                         placeholderTextColor="rgba(255, 255, 255, 0.5)"
                         value={searchQuery}
-                        onChangeText={setSearchQuery}
+                        onChangeText={handleSearchChange}
                         returnKeyType="search"
                         editable={searchExpanded}
                         pointerEvents={searchExpanded ? 'auto' : 'none'}
@@ -358,10 +607,190 @@ export default function DiscoverScreen() {
                 </View>
             </Animated.View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-                {/* Link Up - Recommended Users */}
-                <View style={styles.sectionHeaderContainer}>
-                    <Text style={styles.sectionHeader}>Link Up</Text>
+            <ScrollView 
+                showsVerticalScrollIndicator={false} 
+                contentContainerStyle={styles.scrollContent}
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={onRefresh}
+                        tintColor="white"
+                        colors={['white']}
+                    />
+                }
+            >
+                {/* Spotify Connection Modal */}
+                <SpotifyConnectionModal
+                    visible={showSpotifyModal}
+                    onDismiss={handleSpotifyModalDismiss}
+                    onConnect={handleSpotifyConnect}
+                />
+
+                {/* Search Results Section */}
+                {searchQuery.trim() && (
+                    <View style={styles.searchResultsContainer}>
+                        {searchingMusic && (
+                            <View style={styles.searchLoadingContainer}>
+                                <ActivityIndicator size="small" color="white" />
+                                <Text style={styles.searchLoadingText}>Searching...</Text>
+                            </View>
+                        )}
+
+                        {!searchingMusic && !hasSearchResults && (
+                            <View style={styles.emptySearchContainer}>
+                                <Ionicons name="search-outline" size={48} color="rgba(255, 255, 255, 0.3)" />
+                                <Text style={styles.emptySearchText}>No results found</Text>
+                            </View>
+                        )}
+
+                        {/* Search: Artists */}
+                        {searchResults.artists.length > 0 && (
+                            <>
+                                <Text style={styles.searchSectionTitle}>Artists</Text>
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
+                                    {searchResults.artists.map((artist) => (
+                                        <TouchableOpacity 
+                                            key={artist.id} 
+                                            style={styles.cardButton} 
+                                            onPress={() => router.push(`/(discovermedia)/artist?id=${artist.id}`)}
+                                        >
+                                            <View style={styles.cardContainer}>
+                                                {artist.images?.[0]?.url ? (
+                                                    <Image 
+                                                        source={{ uri: artist.images[0].url }} 
+                                                        style={styles.artistimage}
+                                                    />
+                                                ) : (
+                                                    <View style={styles.artistimage}></View>
+                                                )}
+                                                <Text style={styles.cardText} numberOfLines={1}>{artist.name}</Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                    ))}
+                                </ScrollView>
+                            </>
+                        )}
+
+                        {/* Search: Tracks */}
+                        {searchResults.tracks.length > 0 && (
+                            <>
+                                <Text style={styles.searchSectionTitle}>Songs</Text>
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
+                                    {searchResults.tracks.map((track) => (
+                                        <TouchableOpacity 
+                                            key={track.id} 
+                                            style={styles.cardButton} 
+                                            onPress={() => router.push(`/(discovermedia)/song?id=${track.id}`)}
+                                        >
+                                            <View style={styles.cardContainer}>
+                                                {track.album?.images?.[0]?.url ? (
+                                                    <Image 
+                                                        source={{ uri: track.album.images[0].url }} 
+                                                        style={styles.songimage}
+                                                    />
+                                                ) : (
+                                                    <View style={styles.songimage}></View>
+                                                )}
+                                                <Text style={styles.cardText} numberOfLines={1}>{track.name}</Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                    ))}
+                                </ScrollView>
+                            </>
+                        )}
+
+                        {/* Search: Playlists */}
+                        {searchResults.playlists.length > 0 && (
+                            <>
+                                <Text style={styles.searchSectionTitle}>Playlists</Text>
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
+                                    {searchResults.playlists.map((playlist) => (
+                                        <TouchableOpacity 
+                                            key={playlist.id} 
+                                            style={styles.cardButton} 
+                                            onPress={() => router.push(`/(discovermedia)/playlist?id=${playlist.id}`)}
+                                        >
+                                            <View style={styles.cardContainer}>
+                                                {playlist.images?.[0]?.url ? (
+                                                    <Image 
+                                                        source={{ uri: playlist.images[0].url }} 
+                                                        style={styles.playlistimage}
+                                                    />
+                                                ) : (
+                                                    <View style={styles.playlistimage}></View>
+                                                )}
+                                                <Text style={styles.cardText} numberOfLines={2}>{playlist.name}</Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                    ))}
+                                </ScrollView>
+                            </>
+                        )}
+
+                        {/* Search: Users */}
+                        {filteredRecommendedUsers.length > 0 && (
+                            <>
+                                <Text style={styles.searchSectionTitle}>Users</Text>
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
+                                    {filteredRecommendedUsers.map((recommendedUser) => (
+                                        <TouchableOpacity 
+                                            key={recommendedUser.id} 
+                                            style={styles.cardButton} 
+                                            onPress={() => router.push(`/(discovermedia)/user?id=${recommendedUser.id}`)}
+                                        >
+                                            <View style={styles.cardContainer}>
+                                                <View style={styles.userCardImageContainer}>
+                                                    {recommendedUser.profilePicture ? (
+                                                        <Image 
+                                                            source={{ uri: recommendedUser.profilePicture }} 
+                                                            style={styles.usersimage}
+                                                        />
+                                                    ) : (
+                                                        <View style={styles.usersimage}>
+                                                            <Ionicons name="person" size={50} color="rgba(255,255,255,0.5)" />
+                                                        </View>
+                                                    )}
+                                                    <View style={styles.badgeContainer}>
+                                                        <SimilarityBadge score={recommendedUser.similarityScore} />
+                                                    </View>
+                                                </View>
+                                                <Text style={styles.cardText} numberOfLines={1}>
+                                                    {recommendedUser.displayName || 'User'}
+                                                </Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                    ))}
+                                </ScrollView>
+                            </>
+                        )}
+                    </View>
+                )}
+
+                {/* Spotify Connection Banner - for non-connected users */}
+                {!searchQuery.trim() && !userData?.linked?.spotify?.connected && (
+                    <TouchableOpacity 
+                        style={styles.spotifyBanner}
+                        onPress={() => router.push('/(auth)/music-linking')}
+                    >
+                        <View style={styles.spotifyBannerContent}>
+                            <Ionicons name="musical-notes" size={32} color="#1DB954" />
+                            <View style={styles.spotifyBannerText}>
+                                <Text style={styles.spotifyBannerTitle}>Connect Spotify</Text>
+                                <Text style={styles.spotifyBannerSubtitle}>
+                                    Get personalized recommendations
+                                </Text>
+                            </View>
+                            <Ionicons name="chevron-forward" size={24} color="rgba(255, 255, 255, 0.7)" />
+                        </View>
+                    </TouchableOpacity>
+                )}
+
+                {/* Only show main content when not searching */}
+                {!searchQuery.trim() && (
+                    <>
+                        {/* Link Up - Recommended Users */}
+                        <View style={styles.sectionHeaderContainer}>
+                    <Text style={styles.sectionHeader}>Recommended Friends</Text>
                     <TouchableOpacity 
                         onPress={refreshUsers} 
                         disabled={loadingUsers}
@@ -463,33 +892,138 @@ export default function DiscoverScreen() {
                     </>
                 )}
 
+                {/* Trending Now */}
+                {trendingTracks.length > 0 && (
+                    <>
+                        <View style={styles.sectionHeaderContainer}>
+                            <Text style={styles.sectionHeader}>Trending Now</Text>
+                            <TouchableOpacity 
+                                onPress={refreshTrendingTracks} 
+                                disabled={loadingTrending}
+                                style={[styles.refreshButton, loadingTrending && styles.refreshButtonLoading]}
+                            >
+                                <Animated.View
+                                    style={{
+                                        transform: [{
+                                            rotate: trendingRefreshRotation.interpolate({
+                                                inputRange: [0, 1],
+                                                outputRange: ['0deg', '360deg'],
+                                            }),
+                                        }],
+                                    }}
+                                >
+                                    <Ionicons 
+                                        name="refresh" 
+                                        size={20} 
+                                        color="white"
+                                    />
+                                </Animated.View>
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
+                            {trendingTracks.slice(0, 10).map((track) => (
+                                <TouchableOpacity 
+                                    key={track.id} 
+                                    style={styles.cardButton} 
+                                    onPress={() => router.push(`/(discovermedia)/song?id=${track.id}`)}
+                                >
+                                    <View style={styles.cardContainer}>
+                                        {track.album?.images?.[0]?.url ? (
+                                            <Image 
+                                                source={{ uri: track.album.images[0].url }} 
+                                                style={styles.songimage}
+                                            />
+                                        ) : (
+                                            <View style={styles.songimage}></View>
+                                        )}
+                                        <Text style={styles.cardText} numberOfLines={1}>{track.name}</Text>
+                                    </View>
+                                </TouchableOpacity>
+                            ))}
+                        </ScrollView>
+                    </>
+                )}
+
+                {/* New Releases */}
+                {newReleases.length > 0 && (
+                    <>
+                        <View style={styles.sectionHeaderContainer}>
+                            <Text style={styles.sectionHeader}>New Releases</Text>
+                            <TouchableOpacity 
+                                onPress={refreshNewReleases} 
+                                disabled={loadingNewReleases}
+                                style={[styles.refreshButton, loadingNewReleases && styles.refreshButtonLoading]}
+                            >
+                                <Animated.View
+                                    style={{
+                                        transform: [{
+                                            rotate: newReleasesRefreshRotation.interpolate({
+                                                inputRange: [0, 1],
+                                                outputRange: ['0deg', '360deg'],
+                                            }),
+                                        }],
+                                    }}
+                                >
+                                    <Ionicons 
+                                        name="refresh" 
+                                        size={20} 
+                                        color="white"
+                                    />
+                                </Animated.View>
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
+                            {newReleases.slice(0, 10).map((album) => (
+                                <TouchableOpacity 
+                                    key={album.id} 
+                                    style={styles.cardButton} 
+                                    onPress={() => router.push(`/(discovermedia)/[media]?type=album&id=${album.id}`)}
+                                >
+                                    <View style={styles.cardContainer}>
+                                        {album.images?.[0]?.url ? (
+                                            <Image 
+                                                source={{ uri: album.images[0].url }} 
+                                                style={styles.playlistimage}
+                                            />
+                                        ) : (
+                                            <View style={styles.playlistimage}></View>
+                                        )}
+                                        <Text style={styles.cardText} numberOfLines={1}>{album.name}</Text>
+                                        <Text style={styles.cardSubtext} numberOfLines={1}>
+                                            {album.artistNames?.join(', ')}
+                                        </Text>
+                                    </View>
+                                </TouchableOpacity>
+                            ))}
+                        </ScrollView>
+                    </>
+                )}
+
                 {/* Top Artists */}
                 <View style={styles.sectionHeaderContainer}>
                     <Text style={styles.sectionHeader}>Top Artists</Text>
-                    {userData?.linked?.spotify?.connected && (
-                        <TouchableOpacity 
-                            onPress={refreshArtists} 
-                            disabled={loadingArtists}
-                            style={[styles.refreshButton, loadingArtists && styles.refreshButtonLoading]}
+                    <TouchableOpacity 
+                        onPress={refreshArtists} 
+                        disabled={loadingArtists}
+                        style={[styles.refreshButton, loadingArtists && styles.refreshButtonLoading]}
+                    >
+                        <Animated.View
+                            style={{
+                                transform: [{
+                                    rotate: artistRefreshRotation.interpolate({
+                                        inputRange: [0, 1],
+                                        outputRange: ['0deg', '360deg'],
+                                    }),
+                                }],
+                            }}
                         >
-                            <Animated.View
-                                style={{
-                                    transform: [{
-                                        rotate: artistRefreshRotation.interpolate({
-                                            inputRange: [0, 1],
-                                            outputRange: ['0deg', '360deg'],
-                                        }),
-                                    }],
-                                }}
-                            >
-                                <Ionicons 
-                                    name="refresh" 
-                                    size={20} 
-                                    color="white"
-                                />
-                            </Animated.View>
-                        </TouchableOpacity>
-                    )}
+                            <Ionicons 
+                                name="refresh" 
+                                size={20} 
+                                color="white"
+                            />
+                        </Animated.View>
+                    </TouchableOpacity>
                 </View>
                 {loadingContent || loadingArtists ? (
                     <View style={styles.loadingContainer}>
@@ -519,41 +1053,35 @@ export default function DiscoverScreen() {
                     </ScrollView>
                 ) : (
                     <View style={styles.emptyContainer}>
-                        <Text style={styles.emptyText}>
-                            {userData?.linked?.spotify?.connected 
-                                ? 'No artists found for your genres' 
-                                : 'Connect Spotify to see top artists'}
-                        </Text>
+                        <Text style={styles.emptyText}>No artists found for your genres</Text>
                     </View>
                 )}
                 
                 {/* Top Playlists */}
                 <View style={styles.sectionHeaderContainer}>
                     <Text style={styles.sectionHeader}>Top Playlists</Text>
-                    {userData?.linked?.spotify?.connected && (
-                        <TouchableOpacity 
-                            onPress={refreshPlaylists} 
-                            disabled={loadingPlaylists}
-                            style={[styles.refreshButton, loadingPlaylists && styles.refreshButtonLoading]}
+                    <TouchableOpacity 
+                        onPress={refreshPlaylists} 
+                        disabled={loadingPlaylists}
+                        style={[styles.refreshButton, loadingPlaylists && styles.refreshButtonLoading]}
+                    >
+                        <Animated.View
+                            style={{
+                                transform: [{
+                                    rotate: playlistRefreshRotation.interpolate({
+                                        inputRange: [0, 1],
+                                        outputRange: ['0deg', '360deg'],
+                                    }),
+                                }],
+                            }}
                         >
-                            <Animated.View
-                                style={{
-                                    transform: [{
-                                        rotate: playlistRefreshRotation.interpolate({
-                                            inputRange: [0, 1],
-                                            outputRange: ['0deg', '360deg'],
-                                        }),
-                                    }],
-                                }}
-                            >
-                                <Ionicons 
-                                    name="refresh" 
-                                    size={20} 
-                                    color="white"
-                                />
-                            </Animated.View>
-                        </TouchableOpacity>
-                    )}
+                            <Ionicons 
+                                name="refresh" 
+                                size={20} 
+                                color="white"
+                            />
+                        </Animated.View>
+                    </TouchableOpacity>
                 </View>
                 {loadingContent || loadingPlaylists ? (
                     <View style={styles.loadingContainer}>
@@ -583,41 +1111,35 @@ export default function DiscoverScreen() {
                     </ScrollView>
                 ) : (
                     <View style={styles.emptyContainer}>
-                        <Text style={styles.emptyText}>
-                            {userData?.linked?.spotify?.connected 
-                                ? 'No playlists found for your genres' 
-                                : 'Connect Spotify to see top playlists'}
-                        </Text>
+                        <Text style={styles.emptyText}>No playlists found for your genres</Text>
                     </View>
                 )}
 
                 {/* Top Songs */}
                 <View style={styles.sectionHeaderContainer}>
                     <Text style={styles.sectionHeader}>Top Songs</Text>
-                    {userData?.linked?.spotify?.connected && (
-                        <TouchableOpacity 
-                            onPress={refreshTracks} 
-                            disabled={loadingTracks}
-                            style={[styles.refreshButton, loadingTracks && styles.refreshButtonLoading]}
+                    <TouchableOpacity 
+                        onPress={refreshTracks} 
+                        disabled={loadingTracks}
+                        style={[styles.refreshButton, loadingTracks && styles.refreshButtonLoading]}
+                    >
+                        <Animated.View
+                            style={{
+                                transform: [{
+                                    rotate: trackRefreshRotation.interpolate({
+                                        inputRange: [0, 1],
+                                        outputRange: ['0deg', '360deg'],
+                                    }),
+                                }],
+                            }}
                         >
-                            <Animated.View
-                                style={{
-                                    transform: [{
-                                        rotate: trackRefreshRotation.interpolate({
-                                            inputRange: [0, 1],
-                                            outputRange: ['0deg', '360deg'],
-                                        }),
-                                    }],
-                                }}
-                            >
-                                <Ionicons 
-                                    name="refresh" 
-                                    size={20} 
-                                    color="white"
-                                />
-                            </Animated.View>
-                        </TouchableOpacity>
-                    )}
+                            <Ionicons 
+                                name="refresh" 
+                                size={20} 
+                                color="white"
+                            />
+                        </Animated.View>
+                    </TouchableOpacity>
                 </View>
                 {loadingContent || loadingTracks ? (
                     <View style={styles.loadingContainer}>
@@ -647,12 +1169,102 @@ export default function DiscoverScreen() {
                     </ScrollView>
                 ) : (
                     <View style={styles.emptyContainer}>
-                        <Text style={styles.emptyText}>
-                            {userData?.linked?.spotify?.connected 
-                                ? 'No songs found for your genres' 
-                                : 'Connect Spotify to see top songs'}
-                        </Text>
+                        <Text style={styles.emptyText}>No songs found for your genres</Text>
                     </View>
+                )}
+
+                {/* Featured Playlists */}
+                {featuredPlaylists.length > 0 && (
+                    <>
+                        <View style={styles.sectionHeaderContainer}>
+                            <Text style={styles.sectionHeader}>Featured Playlists</Text>
+                            <TouchableOpacity 
+                                onPress={refreshFeaturedPlaylists} 
+                                disabled={loadingFeatured}
+                                style={[styles.refreshButton, loadingFeatured && styles.refreshButtonLoading]}
+                            >
+                                <Animated.View
+                                    style={{
+                                        transform: [{
+                                            rotate: featuredRefreshRotation.interpolate({
+                                                inputRange: [0, 1],
+                                                outputRange: ['0deg', '360deg'],
+                                            }),
+                                        }],
+                                    }}
+                                >
+                                    <Ionicons 
+                                        name="refresh" 
+                                        size={20} 
+                                        color="white"
+                                    />
+                                </Animated.View>
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
+                            {featuredPlaylists.slice(0, 10).map((playlist) => (
+                                <TouchableOpacity 
+                                    key={playlist.id} 
+                                    style={styles.cardButton} 
+                                    onPress={() => router.push(`/(discovermedia)/playlist?id=${playlist.id}`)}
+                                >
+                                    <View style={styles.cardContainer}>
+                                        {playlist.images?.[0]?.url ? (
+                                            <Image 
+                                                source={{ uri: playlist.images[0].url }} 
+                                                style={styles.playlistimage}
+                                            />
+                                        ) : (
+                                            <View style={styles.playlistimage}></View>
+                                        )}
+                                        <Text style={styles.cardText} numberOfLines={2}>{playlist.name}</Text>
+                                    </View>
+                                </TouchableOpacity>
+                            ))}
+                        </ScrollView>
+                    </>
+                )}
+
+                {/* Public Group Chats */}
+                {publicChats.length > 0 && (
+                    <>
+                        <View style={styles.sectionHeaderContainer}>
+                            <Text style={styles.sectionHeader}>Music Chats</Text>
+                            <TouchableOpacity 
+                                onPress={refreshPublicChats} 
+                                disabled={loadingPublicChats}
+                                style={[styles.refreshButton, loadingPublicChats && styles.refreshButtonLoading]}
+                            >
+                                <Animated.View
+                                    style={{
+                                        transform: [{
+                                            rotate: chatsRefreshRotation.interpolate({
+                                                inputRange: [0, 1],
+                                                outputRange: ['0deg', '360deg'],
+                                            }),
+                                        }],
+                                    }}
+                                >
+                                    <Ionicons 
+                                        name="refresh" 
+                                        size={20} 
+                                        color="white"
+                                    />
+                                </Animated.View>
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
+                            {publicChats.map((chat) => (
+                                <PublicChatCard
+                                    key={chat.id}
+                                    chat={chat}
+                                    onPress={() => router.push(`/(tabs)/chat/${chat.id}`)}
+                                />
+                            ))}
+                        </ScrollView>
+                    </>
+                )}
+                    </>
                 )}
             </ScrollView>
         </LinearGradient>
@@ -731,7 +1343,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginTop: 32,
+        marginTop: 0,
         marginBottom: 20,
         paddingLeft: 20,
         paddingRight: 20,
@@ -826,6 +1438,77 @@ const styles = StyleSheet.create({
         opacity: 0.85,
         textAlign: 'center',
         maxWidth: 110,
+    },
+    cardSubtext: {
+        color: 'rgba(255, 255, 255, 0.6)',
+        fontFamily: 'Inter-VariableFont',
+        fontSize: 11,
+        marginTop: 4,
+        textAlign: 'center',
+        maxWidth: 110,
+    },
+    spotifyBanner: {
+        backgroundColor: 'rgba(29, 185, 84, 0.15)',
+        borderRadius: 16,
+        marginHorizontal: 20,
+        marginBottom: 20,
+        padding: 16,
+        borderWidth: 1,
+        borderColor: 'rgba(29, 185, 84, 0.3)',
+    },
+    spotifyBannerContent: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+    },
+    spotifyBannerText: {
+        flex: 1,
+    },
+    spotifyBannerTitle: {
+        color: 'white',
+        fontSize: 16,
+        fontWeight: 'bold',
+        fontFamily: 'Inter-VariableFont',
+        marginBottom: 4,
+    },
+    spotifyBannerSubtitle: {
+        color: 'rgba(255, 255, 255, 0.8)',
+        fontSize: 13,
+        fontFamily: 'Inter-VariableFont',
+    },
+    searchResultsContainer: {
+        paddingVertical: 10,
+    },
+    searchSectionTitle: {
+        color: 'white',
+        fontSize: 20,
+        fontFamily: 'InstrumentSerif-Regular',
+        marginTop: 20,
+        marginBottom: 12,
+        paddingLeft: 20,
+    },
+    searchLoadingContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 40,
+        gap: 12,
+    },
+    searchLoadingText: {
+        color: 'rgba(255, 255, 255, 0.7)',
+        fontSize: 14,
+        fontFamily: 'Inter-VariableFont',
+    },
+    emptySearchContainer: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 60,
+    },
+    emptySearchText: {
+        color: 'rgba(255, 255, 255, 0.5)',
+        fontSize: 16,
+        fontFamily: 'Inter-VariableFont',
+        marginTop: 16,
     },
     artistimage: {
         backgroundColor: 'rgba(255, 255, 255, 0.2)',

@@ -274,17 +274,16 @@ export const fetchAlbumById = async (uid, albumId) => {
 
 /**
  * Fetch top artists by genres via Cloud Function
- * @param {string} uid - Current user ID
  * @param {Array<string>} genres - Array of genre IDs
  * @returns {Promise<Array>} Array of top artists
  */
-export const fetchTopArtistsByGenres = async (uid, genres) => {
+export const fetchTopArtistsByGenres = async (genres) => {
   const url = `${FUNCTIONS_BASE_URL}/fetchTopArtistsByGenres`;
   try {
     const resp = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ uid, genres })
+      body: JSON.stringify({ genres })
     });
     if (!resp.ok) {
       const text = await resp.text();
@@ -305,17 +304,16 @@ export const fetchTopArtistsByGenres = async (uid, genres) => {
 
 /**
  * Fetch top tracks by genres via Cloud Function
- * @param {string} uid - Current user ID
  * @param {Array<string>} genres - Array of genre IDs
  * @returns {Promise<Array>} Array of top tracks
  */
-export const fetchTopTracksByGenres = async (uid, genres) => {
+export const fetchTopTracksByGenres = async (genres) => {
   const url = `${FUNCTIONS_BASE_URL}/fetchTopTracksByGenres`;
   try {
     const resp = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ uid, genres })
+      body: JSON.stringify({ genres })
     });
     if (!resp.ok) {
       const text = await resp.text();
@@ -335,18 +333,175 @@ export const fetchTopTracksByGenres = async (uid, genres) => {
 };
 
 /**
+ * Fetch featured playlists from Spotify (no user auth needed)
+ * @param {number} limit - Number of playlists to fetch
+ * @param {number} offset - Offset for pagination
+ * @returns {Promise<Array>} Array of featured playlists
+ */
+export const fetchFeaturedPlaylists = async (limit = 20, offset = 0) => {
+  const url = `${FUNCTIONS_BASE_URL}/fetchFeaturedPlaylists`;
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ limit, offset })
+    });
+    if (!resp.ok) {
+      const text = await resp.text();
+      if (resp.status === 404) {
+        throw new Error(`Cloud Function not found. Please deploy the functions with: firebase deploy --only functions`);
+      }
+      throw new Error(`fetchFeaturedPlaylists failed: ${resp.status} ${text.substring(0, 200)}`);
+    }
+    const data = await resp.json();
+    return data.playlists || [];
+  } catch (error) {
+    if (error.message.includes('fetchFeaturedPlaylists')) {
+      throw error;
+    }
+    throw new Error(`Failed to fetch featured playlists: ${error.message}`);
+  }
+};
+
+/**
+ * Fetch new releases from Spotify (no user auth needed)
+ * @param {number} limit - Number of albums to fetch
+ * @param {number} offset - Offset for pagination
+ * @returns {Promise<Array>} Array of new release albums
+ */
+export const fetchNewReleases = async (limit = 20, offset = 0) => {
+  const url = `${FUNCTIONS_BASE_URL}/fetchNewReleases`;
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ limit, offset })
+    });
+    if (!resp.ok) {
+      const text = await resp.text();
+      if (resp.status === 404) {
+        throw new Error(`Cloud Function not found. Please deploy the functions with: firebase deploy --only functions`);
+      }
+      throw new Error(`fetchNewReleases failed: ${resp.status} ${text.substring(0, 200)}`);
+    }
+    const data = await resp.json();
+    return data.albums || [];
+  } catch (error) {
+    if (error.message.includes('fetchNewReleases')) {
+      throw error;
+    }
+    throw new Error(`Failed to fetch new releases: ${error.message}`);
+  }
+};
+
+/**
+ * Fetch trending tracks from Spotify (no user auth needed)
+ * @param {number} limit - Number of tracks to fetch
+ * @returns {Promise<Array>} Array of trending tracks
+ */
+export const fetchTrendingTracks = async (limit = 20) => {
+  const url = `${FUNCTIONS_BASE_URL}/fetchTrendingTracks`;
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ limit })
+    });
+    if (!resp.ok) {
+      const text = await resp.text();
+      if (resp.status === 404) {
+        throw new Error(`Cloud Function not found. Please deploy the functions with: firebase deploy --only functions`);
+      }
+      throw new Error(`fetchTrendingTracks failed: ${resp.status} ${text.substring(0, 200)}`);
+    }
+    const data = await resp.json();
+    return data.tracks || [];
+  } catch (error) {
+    if (error.message.includes('fetchTrendingTracks')) {
+      throw error;
+    }
+    throw new Error(`Failed to fetch trending tracks: ${error.message}`);
+  }
+};
+
+/**
+ * Fetch trending artists from Spotify (no user auth needed)
+ * @param {number} limit - Number of artists to fetch
+ * @returns {Promise<Array>} Array of trending artists
+ */
+export const fetchTrendingArtists = async (limit = 20) => {
+  const url = `${FUNCTIONS_BASE_URL}/fetchTrendingArtists`;
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ limit })
+    });
+    if (!resp.ok) {
+      const text = await resp.text();
+      if (resp.status === 404) {
+        throw new Error(`Cloud Function not found. Please deploy the functions with: firebase deploy --only functions`);
+      }
+      throw new Error(`fetchTrendingArtists failed: ${resp.status} ${text.substring(0, 200)}`);
+    }
+    const data = await resp.json();
+    return data.artists || [];
+  } catch (error) {
+    if (error.message.includes('fetchTrendingArtists')) {
+      throw error;
+    }
+    throw new Error(`Failed to fetch trending artists: ${error.message}`);
+  }
+};
+
+/**
+ * Search Spotify for artists, tracks, and playlists
+ * @param {string} query - Search query
+ * @param {Array<string>} types - Types to search for (artist, track, playlist)
+ * @param {number} limit - Number of results per type
+ * @returns {Promise<Object>} Object with artists, tracks, and playlists arrays
+ */
+export const searchSpotify = async (query, types = ['artist', 'track', 'playlist'], limit = 10) => {
+  const url = `${FUNCTIONS_BASE_URL}/searchSpotify`;
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, types, limit })
+    });
+    if (!resp.ok) {
+      const text = await resp.text();
+      if (resp.status === 404) {
+        throw new Error(`Cloud Function not found. Please deploy the functions with: firebase deploy --only functions`);
+      }
+      throw new Error(`searchSpotify failed: ${resp.status} ${text.substring(0, 200)}`);
+    }
+    const data = await resp.json();
+    return {
+      artists: data.artists || [],
+      tracks: data.tracks || [],
+      playlists: data.playlists || [],
+    };
+  } catch (error) {
+    if (error.message.includes('searchSpotify')) {
+      throw error;
+    }
+    throw new Error(`Failed to search Spotify: ${error.message}`);
+  }
+};
+
+/**
  * Fetch top playlists by genres via Cloud Function
- * @param {string} uid - Current user ID
  * @param {Array<string>} genres - Array of genre IDs
  * @returns {Promise<Array>} Array of top playlists
  */
-export const fetchTopPlaylistsByGenres = async (uid, genres) => {
+export const fetchTopPlaylistsByGenres = async (genres) => {
   const url = `${FUNCTIONS_BASE_URL}/fetchTopPlaylistsByGenres`;
   try {
     const resp = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ uid, genres })
+      body: JSON.stringify({ genres })
     });
     if (!resp.ok) {
       const text = await resp.text();

@@ -1,15 +1,20 @@
 import {
     addDoc,
+    arrayRemove,
+    arrayUnion,
     collection,
     deleteDoc,
     doc,
     getDoc,
     getDocs,
+    limit,
+    orderBy,
     query,
     serverTimestamp,
     setDoc,
     updateDoc,
-    where
+    where,
+    increment
 } from 'firebase/firestore';
 import { db } from '../utils/firebase';
 
@@ -559,6 +564,178 @@ export const getExcludedUsers = async (uid) => {
     return excludedUsers;
   } catch (error) {
     console.error('Error getting excluded users:', error);
+    throw error;
+  }
+};
+
+/**
+ * PUBLIC GROUP CHATS
+ */
+
+/**
+ * Create a new public group chat
+ * @param {Object} chatData - Chat data
+ * @param {string} chatData.name - Chat name
+ * @param {string} chatData.description - Chat description
+ * @param {string} chatData.genre - Primary genre for the chat
+ * @param {string} chatData.createdBy - User ID of creator
+ * @param {string} chatData.image - Optional image URL
+ * @returns {Promise<string>} Chat ID
+ */
+export const createPublicChat = async (chatData) => {
+  try {
+    const newChatRef = await addDoc(collection(db, 'publicChats'), {
+      name: chatData.name,
+      description: chatData.description || '',
+      genre: chatData.genre || 'general',
+      memberCount: 1,
+      createdBy: chatData.createdBy,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      isPublic: true,
+      image: chatData.image || null,
+      members: [chatData.createdBy],
+    });
+    
+    console.log('Public chat created:', newChatRef.id);
+    return newChatRef.id;
+  } catch (error) {
+    console.error('Error creating public chat:', error);
+    throw error;
+  }
+};
+
+/**
+ * Get public group chats
+ * @param {number} limitCount - Maximum number of chats to fetch
+ * @returns {Promise<Array>} Array of public chats
+ */
+export const getPublicChats = async (limitCount = 20) => {
+  try {
+    const publicChatsRef = collection(db, 'publicChats');
+    const q = query(
+      publicChatsRef,
+      where('isPublic', '==', true),
+      orderBy('memberCount', 'desc'),
+      limit(limitCount)
+    );
+    
+    const snapshot = await getDocs(q);
+    const chats = [];
+    
+    snapshot.forEach((doc) => {
+      chats.push({
+        id: doc.id,
+        ...doc.data(),
+      });
+    });
+    
+    return chats;
+  } catch (error) {
+    console.error('Error getting public chats:', error);
+    throw error;
+  }
+};
+
+/**
+ * Get public chats by genre
+ * @param {string} genre - Genre to filter by
+ * @param {number} limitCount - Maximum number of chats to fetch
+ * @returns {Promise<Array>} Array of public chats
+ */
+export const getPublicChatsByGenre = async (genre, limitCount = 20) => {
+  try {
+    const publicChatsRef = collection(db, 'publicChats');
+    const q = query(
+      publicChatsRef,
+      where('isPublic', '==', true),
+      where('genre', '==', genre),
+      orderBy('memberCount', 'desc'),
+      limit(limitCount)
+    );
+    
+    const snapshot = await getDocs(q);
+    const chats = [];
+    
+    snapshot.forEach((doc) => {
+      chats.push({
+        id: doc.id,
+        ...doc.data(),
+      });
+    });
+    
+    return chats;
+  } catch (error) {
+    console.error('Error getting public chats by genre:', error);
+    throw error;
+  }
+};
+
+/**
+ * Join a public group chat
+ * @param {string} userId - User ID
+ * @param {string} chatId - Chat ID
+ * @returns {Promise<void>}
+ */
+export const joinPublicChat = async (userId, chatId) => {
+  try {
+    const chatRef = doc(db, 'publicChats', chatId);
+    
+    await updateDoc(chatRef, {
+      members: arrayUnion(userId),
+      memberCount: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+    
+    console.log('User joined public chat:', chatId);
+  } catch (error) {
+    console.error('Error joining public chat:', error);
+    throw error;
+  }
+};
+
+/**
+ * Leave a public group chat
+ * @param {string} userId - User ID
+ * @param {string} chatId - Chat ID
+ * @returns {Promise<void>}
+ */
+export const leavePublicChat = async (userId, chatId) => {
+  try {
+    const chatRef = doc(db, 'publicChats', chatId);
+    
+    await updateDoc(chatRef, {
+      members: arrayRemove(userId),
+      memberCount: increment(-1),
+      updatedAt: serverTimestamp(),
+    });
+    
+    console.log('User left public chat:', chatId);
+  } catch (error) {
+    console.error('Error leaving public chat:', error);
+    throw error;
+  }
+};
+
+/**
+ * Check if user is member of a public chat
+ * @param {string} userId - User ID
+ * @param {string} chatId - Chat ID
+ * @returns {Promise<boolean>} True if user is member
+ */
+export const isPublicChatMember = async (userId, chatId) => {
+  try {
+    const chatRef = doc(db, 'publicChats', chatId);
+    const chatSnap = await getDoc(chatRef);
+    
+    if (!chatSnap.exists()) {
+      return false;
+    }
+    
+    const chatData = chatSnap.data();
+    return chatData.members?.includes(userId) || false;
+  } catch (error) {
+    console.error('Error checking public chat membership:', error);
     throw error;
   }
 };

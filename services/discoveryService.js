@@ -2,8 +2,17 @@ import { getAllUsers, getUserProfile, getExcludedUsers } from './firestoreServic
 import { extractNormalizedGenres } from '../constants/Genres.js';
 
 /**
+ * Get default popular genres when user has no genres selected
+ * @returns {Array<string>} Array of popular genre IDs
+ */
+export const getDefaultGenres = () => {
+  return ['pop', 'hip-hop', 'rock', 'r&b', 'electronic', 'indie', 'latin', 'dance'];
+};
+
+/**
  * Get user's weighted genres (70% Spotify, 30% signup)
  * Normalizes Spotify genres to match our genre list
+ * Falls back to default genres if user has none
  * @param {Object} userData - User profile data
  * @returns {Array<string>} Array of weighted genre IDs
  */
@@ -33,8 +42,9 @@ export const getUserWeightedGenres = (userData) => {
     .sort((a, b) => b[1] - a[1])
     .map(([genre]) => genre);
   
-  // Return top 10 genres
-  return sortedGenres.slice(0, 10);
+  // Return top 10 genres, or default genres if none available
+  const result = sortedGenres.slice(0, 10);
+  return result.length > 0 ? result : getDefaultGenres();
 };
 
 /**
