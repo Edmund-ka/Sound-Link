@@ -4,16 +4,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { doc, onSnapshot } from 'firebase/firestore';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Image, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Image, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import PublicChatCard from '../../components/PublicChatCard.jsx';
-import SimilarityBadge from '../../components/SimilarityBadge.jsx';
 import SpotifyConnectionModal from '../../components/SpotifyConnectionModal.jsx';
 import { IconSymbol } from '../../components/ui/icon-symbol.jsx';
 import { Colors } from '../../constants/Colors.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { fetchWithCache } from '../../services/contentCache.js';
 import { getRecommendedUsers, getUserWeightedGenres } from '../../services/discoveryService.js';
-import { getPublicChats } from '../../services/firestoreService.js';
+import { addFriend, createChat, getPublicChats, joinPublicChat } from '../../services/firestoreService.js';
 import { fetchFeaturedPlaylists, fetchNewReleases, fetchTopArtistsByGenres, fetchTopPlaylistsByGenres, fetchTopTracksByGenres, fetchTrendingTracks, searchSpotify } from '../../services/spotifyService.js';
 import { db } from '../../utils/firebase.js';
 
@@ -32,6 +31,7 @@ export default function DiscoverScreen() {
     const [trendingTracks, setTrendingTracks] = useState([]);
     const [trendingArtists, setTrendingArtists] = useState([]);
     const [publicChats, setPublicChats] = useState([]);
+    const [recommendedGroups, setRecommendedGroups] = useState([]);
     const [loadingContent, setLoadingContent] = useState(true);
     const [loadingArtists, setLoadingArtists] = useState(false);
     const [loadingTracks, setLoadingTracks] = useState(false);
@@ -44,6 +44,8 @@ export default function DiscoverScreen() {
     const [showSpotifyModal, setShowSpotifyModal] = useState(false);
     const [searchResults, setSearchResults] = useState({ artists: [], tracks: [], playlists: [] });
     const [searchingMusic, setSearchingMusic] = useState(false);
+    const [addingFriends, setAddingFriends] = useState(new Set());
+    const [joiningGroups, setJoiningGroups] = useState(new Set());
     const searchInputRef = useRef(null);
     const searchHeight = useRef(new Animated.Value(0)).current;
     const searchTimeout = useRef(null);
@@ -199,6 +201,76 @@ export default function DiscoverScreen() {
 
         fetchGenreBasedContent();
     }, [user, userData]);
+
+    // Fetch recommended groups based on user preferences
+    useEffect(() => {
+        if (!user?.uid || !userData || !publicChats.length) return;
+
+        const getRecommendedGroups = () => {
+            try {
+                // Get user's weighted genres
+                const weightedGenres = getUserWeightedGenres(userData);
+                const userGenres = weightedGenres.map(g => g.toLowerCase());
+                
+                // Filter groups the user is not already a member of
+                let availableGroups = publicChats.filter(chat => 
+                    !chat.members?.includes(user.uid)
+                );
+                
+                // Score each group based on genre match
+                const scoredGroups = availableGroups.map(group => {
+                    let score = 0;
+                    const groupGenre = (group.genre || '').toLowerCase();
+                    
+                    // Exact genre match gets highest score
+                    if (userGenres.includes(groupGenre)) {
+                        const genreIndex = userGenres.indexOf(groupGenre);
+                        score = 100 - (genreIndex * 10); // First preference gets 100, second 90, etc.
+                    }
+                    
+                    // Boost score for active groups (has members)
+                    if (group.memberCount > 1) {
+                        score += Math.min(group.memberCount, 20); // Up to 20 points for popularity
+                    }
+                    
+                    // Boost recently updated groups
+                    if (group.updatedAt) {
+                        try {
+                            // Handle both Firestore Timestamp and regular Date objects
+                            const updateTime = group.updatedAt.toMillis ? 
+                                group.updatedAt.toMillis() : 
+                                (group.updatedAt.seconds ? group.updatedAt.seconds * 1000 : group.updatedAt);
+                            const daysSinceUpdate = (Date.now() - updateTime) / (1000 * 60 * 60 * 24);
+                            if (daysSinceUpdate < 7) {
+                                score += 10; // Recent activity bonus
+                            }
+                        } catch (e) {
+                            // Silently handle timestamp conversion errors
+                        }
+                    }
+                    
+                    return { ...group, score };
+                });
+                
+                // Sort by score and take top 10
+                const topGroups = scoredGroups
+                    .sort((a, b) => b.score - a.score)
+                    .slice(0, 10);
+                
+                setRecommendedGroups(topGroups);
+                
+                console.log('Recommended groups:', topGroups.map(g => ({ 
+                    name: g.name, 
+                    genre: g.genre, 
+                    score: g.score 
+                })));
+            } catch (error) {
+                console.error('Error getting recommended groups:', error);
+            }
+        };
+
+        getRecommendedGroups();
+    }, [user, userData, publicChats]);
 
     // Helper function to get weighted genres
     const getWeightedGenres = () => {
@@ -542,10 +614,33 @@ export default function DiscoverScreen() {
         }, 500);
     };
 
+    // Helper function to get display name for a user
+    const getUserDisplayName = (user) => {
+        if (user.displayName) return user.displayName;
+        if (user.email) return user.email.split('@')[0];
+        return `user_${user.id.slice(0, 6)}`;
+    };
+
+    // Helper function to get initials for a user
+    const getUserInitials = (user) => {
+        if (user.displayName) {
+            return user.displayName
+                .split(' ')
+                .map(word => word[0])
+                .join('')
+                .toUpperCase()
+                .slice(0, 2);
+        }
+        if (user.email) {
+            return user.email.slice(0, 2).toUpperCase();
+        }
+        return user.id.slice(0, 2).toUpperCase();
+    };
+
     // Filter recommended users based on search query
     const filteredRecommendedUsers = recommendedUsers.filter(user => {
         if (!searchQuery.trim()) return true;
-        const displayName = (user.displayName || 'User').toLowerCase();
+        const displayName = getUserDisplayName(user).toLowerCase();
         const query = searchQuery.toLowerCase();
         return displayName.includes(query);
     });
@@ -557,6 +652,134 @@ export default function DiscoverScreen() {
         searchResults.playlists.length > 0 ||
         filteredRecommendedUsers.length > 0
     );
+
+    // Handle adding a friend
+    const handleAddFriend = async (userId) => {
+        if (!user?.uid) return;
+        
+        setAddingFriends(prev => new Set(prev).add(userId));
+        
+        try {
+            // Add friend to Firestore
+            await addFriend(user.uid, userId);
+            
+            // Remove from adding state
+            setAddingFriends(prev => {
+                const newSet = new Set(prev);
+                newSet.delete(userId);
+                return newSet;
+            });
+            
+            // Show success alert with options
+            Alert.alert(
+                'Friend Added!',
+                'You can now chat with this friend.',
+                [
+                    {
+                        text: 'Continue Browsing',
+                        style: 'cancel',
+                        onPress: () => {
+                            // Just close the alert
+                        }
+                    },
+                    {
+                        text: 'Start Chat',
+                        onPress: async () => {
+                            try {
+                                // Create or get existing chat
+                                const chatId = await createChat(user.uid, userId);
+                                // Navigate to chat detail page
+                                router.push(`/(tabs)/chat/${chatId}?friendId=${userId}`);
+                            } catch (error) {
+                                console.error('Error creating chat:', error);
+                                Alert.alert('Error', 'Could not start chat. Please try again.');
+                            }
+                        }
+                    }
+                ]
+            );
+            
+        } catch (error) {
+            console.error('Error adding friend:', error);
+            
+            // Remove from adding state
+            setAddingFriends(prev => {
+                const newSet = new Set(prev);
+                newSet.delete(userId);
+                return newSet;
+            });
+            
+            // Show error alert
+            Alert.alert(
+                'Error',
+                'Could not add friend. Please try again.',
+                [{ text: 'OK' }]
+            );
+        }
+    };
+
+    const handleJoinGroup = async (groupId, groupName) => {
+        if (!user?.uid) return;
+        
+        setJoiningGroups(prev => new Set(prev).add(groupId));
+        
+        try {
+            // Join the group
+            await joinPublicChat(groupId, user.uid);
+            
+            // Remove from joining state
+            setJoiningGroups(prev => {
+                const newSet = new Set(prev);
+                newSet.delete(groupId);
+                return newSet;
+            });
+            
+            // Remove from recommended groups
+            setRecommendedGroups(prev => prev.filter(g => g.id !== groupId));
+            
+            // Show success alert with options
+            Alert.alert(
+                'Joined Group!',
+                `You've joined ${groupName}`,
+                [
+                    {
+                        text: 'Continue Browsing',
+                        style: 'cancel',
+                    },
+                    {
+                        text: 'Open Chat',
+                        onPress: () => {
+                            router.push({
+                                pathname: '/(tabs)/chat/[id]',
+                                params: { 
+                                    id: groupId, 
+                                    isGroup: 'true',
+                                    isPublic: 'true'
+                                }
+                            });
+                        }
+                    }
+                ]
+            );
+            
+        } catch (error) {
+            console.error('Error joining group:', error);
+            
+            // Remove from joining state
+            setJoiningGroups(prev => {
+                const newSet = new Set(prev);
+                newSet.delete(groupId);
+                return newSet;
+            });
+            
+            // Show error alert
+            Alert.alert(
+                'Error',
+                'Could not join group. Please try again.',
+                [{ text: 'OK' }]
+            );
+        }
+    };
 
     return (
         <LinearGradient
@@ -747,16 +970,35 @@ export default function DiscoverScreen() {
                                                         />
                                                     ) : (
                                                         <View style={styles.usersimage}>
-                                                            <Ionicons name="person" size={50} color="rgba(255,255,255,0.5)" />
+                                                            <Text style={styles.userInitials}>{getUserInitials(recommendedUser)}</Text>
                                                         </View>
                                                     )}
-                                                    <View style={styles.badgeContainer}>
-                                                        <SimilarityBadge score={recommendedUser.similarityScore} />
-                                                    </View>
                                                 </View>
                                                 <Text style={styles.cardText} numberOfLines={1}>
-                                                    {recommendedUser.displayName || 'User'}
+                                                    {getUserDisplayName(recommendedUser)}
                                                 </Text>
+                                                {!recommendedUser.displayName && (
+                                                    <Text style={styles.cardSubtext} numberOfLines={1}>
+                                                        No display name
+                                                    </Text>
+                                                )}
+                                                <TouchableOpacity 
+                                                    style={styles.addFriendButton}
+                                                    onPress={(e) => {
+                                                        e.stopPropagation();
+                                                        handleAddFriend(recommendedUser.id);
+                                                    }}
+                                                    disabled={addingFriends.has(recommendedUser.id)}
+                                                >
+                                                    {addingFriends.has(recommendedUser.id) ? (
+                                                        <ActivityIndicator size="small" color="white" />
+                                                    ) : (
+                                                        <>
+                                                            <Ionicons name="person-add" size={14} color="white" />
+                                                            <Text style={styles.addFriendButtonText}>Add Friend</Text>
+                                                        </>
+                                                    )}
+                                                </TouchableOpacity>
                                             </View>
                                         </TouchableOpacity>
                                     ))}
@@ -789,31 +1031,7 @@ export default function DiscoverScreen() {
                 {!searchQuery.trim() && (
                     <>
                         {/* Link Up - Recommended Users */}
-                        <View style={styles.sectionHeaderContainer}>
-                    <Text style={styles.sectionHeader}>Recommended Friends</Text>
-                    <TouchableOpacity 
-                        onPress={refreshUsers} 
-                        disabled={loadingUsers}
-                        style={[styles.refreshButton, loadingUsers && styles.refreshButtonLoading]}
-                    >
-                        <Animated.View
-                            style={{
-                                transform: [{
-                                    rotate: userRefreshRotation.interpolate({
-                                        inputRange: [0, 1],
-                                        outputRange: ['0deg', '360deg'],
-                                    }),
-                                }],
-                            }}
-                        >
-                            <Ionicons 
-                                name="refresh" 
-                                size={20} 
-                                color="white"
-                            />
-                        </Animated.View>
-                    </TouchableOpacity>
-                </View>
+                        <Text style={styles.sectionHeader}>Recommended Friends</Text>
                 {loadingUsers ? (
                     <View style={styles.loadingContainer}>
                         <ActivityIndicator size="small" color="white" />
@@ -835,12 +1053,9 @@ export default function DiscoverScreen() {
                                             />
                                         ) : (
                                             <View style={styles.usersimage}>
-                                                <Ionicons name="person" size={50} color="rgba(255,255,255,0.5)" />
+                                                <Text style={styles.userInitials}>{getUserInitials(recommendedUser)}</Text>
                                             </View>
                                         )}
-                                        <View style={styles.badgeContainer}>
-                                            <SimilarityBadge score={recommendedUser.similarityScore} />
-                                        </View>
                                         {recommendedUser.linked?.spotify?.connected && (
                                             <View style={styles.spotifyBadgeContainer}>
                                                 <Ionicons name="musical-notes" size={16} color="#1DB954" />
@@ -848,8 +1063,30 @@ export default function DiscoverScreen() {
                                         )}
                                     </View>
                                     <Text style={styles.cardText} numberOfLines={1}>
-                                        {recommendedUser.displayName || 'User'}
+                                        {getUserDisplayName(recommendedUser)}
                                     </Text>
+                                    {!recommendedUser.displayName && (
+                                        <Text style={styles.cardSubtext} numberOfLines={1}>
+                                            No display name
+                                        </Text>
+                                    )}
+                                    <TouchableOpacity 
+                                        style={styles.addFriendButton}
+                                        onPress={(e) => {
+                                            e.stopPropagation();
+                                            handleAddFriend(recommendedUser.id);
+                                        }}
+                                        disabled={addingFriends.has(recommendedUser.id)}
+                                    >
+                                        {addingFriends.has(recommendedUser.id) ? (
+                                            <ActivityIndicator size="small" color="white" />
+                                        ) : (
+                                            <>
+                                                <Ionicons name="person-add" size={14} color="white" />
+                                                <Text style={styles.addFriendButtonText}>Add</Text>
+                                            </>
+                                        )}
+                                    </TouchableOpacity>
                                 </View>
                             </TouchableOpacity>
                         ))}
@@ -895,31 +1132,7 @@ export default function DiscoverScreen() {
                 {/* Trending Now */}
                 {trendingTracks.length > 0 && (
                     <>
-                        <View style={styles.sectionHeaderContainer}>
-                            <Text style={styles.sectionHeader}>Trending Now</Text>
-                            <TouchableOpacity 
-                                onPress={refreshTrendingTracks} 
-                                disabled={loadingTrending}
-                                style={[styles.refreshButton, loadingTrending && styles.refreshButtonLoading]}
-                            >
-                                <Animated.View
-                                    style={{
-                                        transform: [{
-                                            rotate: trendingRefreshRotation.interpolate({
-                                                inputRange: [0, 1],
-                                                outputRange: ['0deg', '360deg'],
-                                            }),
-                                        }],
-                                    }}
-                                >
-                                    <Ionicons 
-                                        name="refresh" 
-                                        size={20} 
-                                        color="white"
-                                    />
-                                </Animated.View>
-                            </TouchableOpacity>
-                        </View>
+                        <Text style={styles.sectionHeader}>Trending Now</Text>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
                             {trendingTracks.slice(0, 10).map((track) => (
                                 <TouchableOpacity 
@@ -947,31 +1160,7 @@ export default function DiscoverScreen() {
                 {/* New Releases */}
                 {newReleases.length > 0 && (
                     <>
-                        <View style={styles.sectionHeaderContainer}>
-                            <Text style={styles.sectionHeader}>New Releases</Text>
-                            <TouchableOpacity 
-                                onPress={refreshNewReleases} 
-                                disabled={loadingNewReleases}
-                                style={[styles.refreshButton, loadingNewReleases && styles.refreshButtonLoading]}
-                            >
-                                <Animated.View
-                                    style={{
-                                        transform: [{
-                                            rotate: newReleasesRefreshRotation.interpolate({
-                                                inputRange: [0, 1],
-                                                outputRange: ['0deg', '360deg'],
-                                            }),
-                                        }],
-                                    }}
-                                >
-                                    <Ionicons 
-                                        name="refresh" 
-                                        size={20} 
-                                        color="white"
-                                    />
-                                </Animated.View>
-                            </TouchableOpacity>
-                        </View>
+                        <Text style={styles.sectionHeader}>New Releases</Text>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
                             {newReleases.slice(0, 10).map((album) => (
                                 <TouchableOpacity 
@@ -1000,31 +1189,7 @@ export default function DiscoverScreen() {
                 )}
 
                 {/* Top Artists */}
-                <View style={styles.sectionHeaderContainer}>
-                    <Text style={styles.sectionHeader}>Top Artists</Text>
-                    <TouchableOpacity 
-                        onPress={refreshArtists} 
-                        disabled={loadingArtists}
-                        style={[styles.refreshButton, loadingArtists && styles.refreshButtonLoading]}
-                    >
-                        <Animated.View
-                            style={{
-                                transform: [{
-                                    rotate: artistRefreshRotation.interpolate({
-                                        inputRange: [0, 1],
-                                        outputRange: ['0deg', '360deg'],
-                                    }),
-                                }],
-                            }}
-                        >
-                            <Ionicons 
-                                name="refresh" 
-                                size={20} 
-                                color="white"
-                            />
-                        </Animated.View>
-                    </TouchableOpacity>
-                </View>
+                <Text style={styles.sectionHeader}>Top Artists</Text>
                 {loadingContent || loadingArtists ? (
                     <View style={styles.loadingContainer}>
                         <ActivityIndicator size="small" color="white" />
@@ -1058,31 +1223,7 @@ export default function DiscoverScreen() {
                 )}
                 
                 {/* Top Playlists */}
-                <View style={styles.sectionHeaderContainer}>
-                    <Text style={styles.sectionHeader}>Top Playlists</Text>
-                    <TouchableOpacity 
-                        onPress={refreshPlaylists} 
-                        disabled={loadingPlaylists}
-                        style={[styles.refreshButton, loadingPlaylists && styles.refreshButtonLoading]}
-                    >
-                        <Animated.View
-                            style={{
-                                transform: [{
-                                    rotate: playlistRefreshRotation.interpolate({
-                                        inputRange: [0, 1],
-                                        outputRange: ['0deg', '360deg'],
-                                    }),
-                                }],
-                            }}
-                        >
-                            <Ionicons 
-                                name="refresh" 
-                                size={20} 
-                                color="white"
-                            />
-                        </Animated.View>
-                    </TouchableOpacity>
-                </View>
+                <Text style={styles.sectionHeader}>Top Playlists</Text>
                 {loadingContent || loadingPlaylists ? (
                     <View style={styles.loadingContainer}>
                         <ActivityIndicator size="small" color="white" />
@@ -1116,31 +1257,7 @@ export default function DiscoverScreen() {
                 )}
 
                 {/* Top Songs */}
-                <View style={styles.sectionHeaderContainer}>
-                    <Text style={styles.sectionHeader}>Top Songs</Text>
-                    <TouchableOpacity 
-                        onPress={refreshTracks} 
-                        disabled={loadingTracks}
-                        style={[styles.refreshButton, loadingTracks && styles.refreshButtonLoading]}
-                    >
-                        <Animated.View
-                            style={{
-                                transform: [{
-                                    rotate: trackRefreshRotation.interpolate({
-                                        inputRange: [0, 1],
-                                        outputRange: ['0deg', '360deg'],
-                                    }),
-                                }],
-                            }}
-                        >
-                            <Ionicons 
-                                name="refresh" 
-                                size={20} 
-                                color="white"
-                            />
-                        </Animated.View>
-                    </TouchableOpacity>
-                </View>
+                <Text style={styles.sectionHeader}>Top Songs</Text>
                 {loadingContent || loadingTracks ? (
                     <View style={styles.loadingContainer}>
                         <ActivityIndicator size="small" color="white" />
@@ -1176,31 +1293,7 @@ export default function DiscoverScreen() {
                 {/* Featured Playlists */}
                 {featuredPlaylists.length > 0 && (
                     <>
-                        <View style={styles.sectionHeaderContainer}>
-                            <Text style={styles.sectionHeader}>Featured Playlists</Text>
-                            <TouchableOpacity 
-                                onPress={refreshFeaturedPlaylists} 
-                                disabled={loadingFeatured}
-                                style={[styles.refreshButton, loadingFeatured && styles.refreshButtonLoading]}
-                            >
-                                <Animated.View
-                                    style={{
-                                        transform: [{
-                                            rotate: featuredRefreshRotation.interpolate({
-                                                inputRange: [0, 1],
-                                                outputRange: ['0deg', '360deg'],
-                                            }),
-                                        }],
-                                    }}
-                                >
-                                    <Ionicons 
-                                        name="refresh" 
-                                        size={20} 
-                                        color="white"
-                                    />
-                                </Animated.View>
-                            </TouchableOpacity>
-                        </View>
+                        <Text style={styles.sectionHeader}>Featured Playlists</Text>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
                             {featuredPlaylists.slice(0, 10).map((playlist) => (
                                 <TouchableOpacity 
@@ -1225,41 +1318,73 @@ export default function DiscoverScreen() {
                     </>
                 )}
 
-                {/* Public Group Chats */}
-                {publicChats.length > 0 && (
+                {/* Recommended Groups */}
+                {recommendedGroups.length > 0 && (
                     <>
-                        <View style={styles.sectionHeaderContainer}>
-                            <Text style={styles.sectionHeader}>Music Chats</Text>
-                            <TouchableOpacity 
-                                onPress={refreshPublicChats} 
-                                disabled={loadingPublicChats}
-                                style={[styles.refreshButton, loadingPublicChats && styles.refreshButtonLoading]}
-                            >
-                                <Animated.View
-                                    style={{
-                                        transform: [{
-                                            rotate: chatsRefreshRotation.interpolate({
-                                                inputRange: [0, 1],
-                                                outputRange: ['0deg', '360deg'],
-                                            }),
-                                        }],
-                                    }}
-                                >
-                                    <Ionicons 
-                                        name="refresh" 
-                                        size={20} 
-                                        color="white"
-                                    />
-                                </Animated.View>
+                        <View style={styles.sectionHeaderRow}>
+                            <Text style={styles.sectionHeader}>Recommended Groups</Text>
+                            <TouchableOpacity onPress={() => router.push('/groups/create')}>
+                                <Ionicons name="add-circle-outline" size={28} color={Colors.secondary} />
                             </TouchableOpacity>
                         </View>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
-                            {publicChats.map((chat) => (
-                                <PublicChatCard
-                                    key={chat.id}
-                                    chat={chat}
-                                    onPress={() => router.push(`/(tabs)/chat/${chat.id}`)}
-                                />
+                            {recommendedGroups.map((group) => (
+                                <View key={group.id} style={styles.groupCard}>
+                                    <TouchableOpacity 
+                                        style={styles.groupCardContent}
+                                        onPress={() => router.push({
+                                            pathname: '/(tabs)/chat/[id]',
+                                            params: { 
+                                                id: group.id, 
+                                                isGroup: 'true',
+                                                isPublic: 'true'
+                                            }
+                                        })}
+                                    >
+                                        <View style={styles.groupCardImage}>
+                                            {group.image ? (
+                                                <Image 
+                                                    source={{ uri: group.image }} 
+                                                    style={styles.groupImage}
+                                                />
+                                            ) : (
+                                                <View style={styles.groupImagePlaceholder}>
+                                                    <Text style={styles.groupEmoji}>
+                                                        {group.name?.charAt(0)?.toUpperCase() || '🎵'}
+                                                    </Text>
+                                                </View>
+                                            )}
+                                        </View>
+                                        <View style={styles.groupCardInfo}>
+                                            <Text style={styles.groupCardName} numberOfLines={1}>
+                                                {group.name}
+                                            </Text>
+                                            <Text style={styles.groupCardGenre} numberOfLines={1}>
+                                                {group.genre}
+                                            </Text>
+                                            <Text style={styles.groupCardMembers}>
+                                                {group.memberCount || 0} members
+                                            </Text>
+                                        </View>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity 
+                                        style={[
+                                            styles.joinButton,
+                                            joiningGroups.has(group.id) && styles.joinButtonDisabled
+                                        ]}
+                                        onPress={() => handleJoinGroup(group.id, group.name)}
+                                        disabled={joiningGroups.has(group.id)}
+                                    >
+                                        {joiningGroups.has(group.id) ? (
+                                            <ActivityIndicator size="small" color="white" />
+                                        ) : (
+                                            <>
+                                                <Ionicons name="add" size={18} color="white" />
+                                                <Text style={styles.joinButtonText}>Join</Text>
+                                            </>
+                                        )}
+                                    </TouchableOpacity>
+                                </View>
                             ))}
                         </ScrollView>
                     </>
@@ -1339,33 +1464,15 @@ const styles = StyleSheet.create({
     closeButton: {
         padding: 2,
     },
-    sectionHeaderContainer: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginTop: 0,
-        marginBottom: 20,
-        paddingLeft: 20,
-        paddingRight: 20,
-    },
     sectionHeader: {
         color: 'white',
-        fontSize: 32,
+        fontSize: 27,
         fontFamily: 'InstrumentSerif-Regular',
         letterSpacing: -0.3,
-        flex: 1,
-    },
-    refreshButton: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        backgroundColor: 'rgba(255, 255, 255, 0.2)',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginLeft: 12,
-    },
-    refreshButtonLoading: {
-        backgroundColor: Colors.secondary, // Exact same purple as search icon
+        marginTop: 0,
+        marginBottom: 10,
+        paddingLeft: 20,
+        paddingRight: 20,
     },
     horizontalScroll: {
         paddingLeft: 20,
@@ -1378,6 +1485,7 @@ const styles = StyleSheet.create({
     cardContainer: {
         alignItems: 'center',
         width: 'auto',
+        marginBottom: 15,
     },
     usersimage: {
         borderRadius: 100,
@@ -1390,12 +1498,6 @@ const styles = StyleSheet.create({
     },
     userCardImageContainer: {
         position: 'relative',
-    },
-    badgeContainer: {
-        position: 'absolute',
-        top: -4,
-        right: -4,
-        zIndex: 2,
     },
     spotifyBadgeContainer: {
         position: 'absolute',
@@ -1530,5 +1632,114 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(255, 255, 255, 0.2)',
         borderRadius: 12,
         overflow: 'hidden',
+    },
+    addFriendButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: Colors.secondary,
+        paddingVertical: 8,
+        paddingHorizontal: 2,
+        borderRadius: 20,
+        marginTop: 8,
+        gap: 6,
+        minWidth: 90,
+        minHeight: 32,
+    },
+    addFriendButtonText: {
+        color: 'white',
+        fontSize: 12,
+        fontWeight: '600',
+        fontFamily: 'Inter-VariableFont',
+    },
+    userInitials: {
+        color: 'white',
+        fontSize: 36,
+        fontWeight: 'bold',
+        fontFamily: 'Inter-VariableFont',
+    },
+    sectionHeaderRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingLeft: 20,
+        paddingRight: 20,
+        marginTop: 25,
+        marginBottom: 12,
+    },
+    groupCard: {
+        width: 200,
+        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+        borderRadius: 16,
+        overflow: 'hidden',
+        marginRight: 12,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.2)',
+    },
+    groupCardContent: {
+        padding: 12,
+    },
+    groupCardImage: {
+        width: '100%',
+        aspectRatio: 1,
+        borderRadius: 12,
+        marginBottom: 10,
+        overflow: 'hidden',
+    },
+    groupImage: {
+        width: '100%',
+        height: '100%',
+    },
+    groupImagePlaceholder: {
+        width: '100%',
+        height: '100%',
+        backgroundColor: 'rgba(155, 101, 226, 0.3)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    groupEmoji: {
+        fontSize: 48,
+        color: 'white',
+    },
+    groupCardInfo: {
+        gap: 4,
+    },
+    groupCardName: {
+        color: 'white',
+        fontSize: 16,
+        fontWeight: 'bold',
+        fontFamily: 'Inter-VariableFont',
+    },
+    groupCardGenre: {
+        color: 'rgba(255, 255, 255, 0.7)',
+        fontSize: 13,
+        fontFamily: 'Inter-VariableFont',
+        textTransform: 'capitalize',
+    },
+    groupCardMembers: {
+        color: 'rgba(255, 255, 255, 0.5)',
+        fontSize: 12,
+        fontFamily: 'Inter-VariableFont',
+    },
+    joinButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: Colors.secondary,
+        paddingVertical: 10,
+        paddingHorizontal: 16,
+        gap: 6,
+        minHeight: 40,
+        borderTopWidth: 1,
+        borderTopColor: 'rgba(255, 255, 255, 0.1)',
+    },
+    joinButtonDisabled: {
+        opacity: 0.6,
+    },
+    joinButtonText: {
+        color: 'white',
+        fontSize: 14,
+        fontWeight: '600',
+        fontFamily: 'Inter-VariableFont',
     },
 });

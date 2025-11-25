@@ -1,12 +1,14 @@
 import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { doc, onSnapshot } from 'firebase/firestore';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Dimensions,
+  Easing,
   FlatList,
   Image,
   Linking,
@@ -14,10 +16,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  View,
-  Animated,
-  Easing,
-  Pressable,
+  View
 } from 'react-native';
 //import { useNavigation } from '@react-navigation/native';
 import ProfileSetupOverlay from '../../components/ProfileSetupOverlay';
@@ -53,10 +52,10 @@ function NowPlayingCard({ track, onPress }) {
         ).start();
     }, []);
 
-    // Spin interpolation → converts 0–1 into 0deg–360deg
+    // Spin interpolation → converts 0–1 into 0deg to -360deg (clockwise)
     const spin = spinValue.interpolate({
         inputRange: [0, 1],
-        outputRange: ['0deg', '360deg'],
+        outputRange: ['0deg', '-360deg'],
     });
 
 
@@ -103,12 +102,22 @@ function NowPlayingCard({ track, onPress }) {
           ]}
         />
         {track.album?.images && track.album.images[0]?.url ? (
-          <Animated.View style={{ transform: [{ rotate: spin }] }}>
-          <Image 
-              source={{ uri: track.album.images[0].url }}
-              style={styles.albumArtwork}
-          />
-      </Animated.View>
+          <Animated.View style={[styles.vinylRecord, { transform: [{ rotate: spin }] }]}>
+            {/* Vinyl grooves (outer rings) */}
+            <View style={styles.vinylGroove1} />
+            <View style={styles.vinylGroove2} />
+            <View style={styles.vinylGroove3} />
+            <View style={styles.vinylGroove4} />
+            
+            {/* Album artwork in center */}
+            <Image 
+                source={{ uri: track.album.images[0].url }}
+                style={styles.albumArtwork}
+            />
+            
+            {/* Center label/spindle */}
+            <View style={styles.vinylCenter} />
+          </Animated.View>
         ) : (
           <View style={[styles.albumArtwork, styles.albumArtworkPlaceholder]}>
             <Ionicons name="musical-note" size={64} color="white" />
@@ -154,6 +163,7 @@ function NowPlayingCard({ track, onPress }) {
 
 export default function HomeScreen() {
   //const navigation = useNavigation();
+  const router = useRouter();
   const [homeSnapshot, setHomeSnapshot] = useState(null);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState(null);
@@ -273,18 +283,23 @@ export default function HomeScreen() {
               >
                 <FontAwesome5 name="bell" size={24} color="white" />
               </TouchableOpacity>
-              {userData.profilePicture ? (
-                <Image
-                  source={{ uri: userData.profilePicture }}
-                  style={styles.headerProfilePic}
-                />
-              ) : (
-                <View
-                  style={[styles.headerProfilePic, styles.profileImagePlaceholder]}
-                >
-                  <Ionicons name="person" size={24} color="white" />
-                </View>
-              )}
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => router.push('/profile')}
+              >
+                {userData.profilePicture ? (
+                  <Image
+                    source={{ uri: userData.profilePicture }}
+                    style={styles.headerProfilePic}
+                  />
+                ) : (
+                  <View
+                    style={[styles.headerProfilePic, styles.profileImagePlaceholder]}
+                  >
+                    <Ionicons name="person" size={24} color="white" />
+                  </View>
+                )}
+              </TouchableOpacity>
             </View>
           </View>
         )}
@@ -1164,27 +1179,97 @@ const styles = StyleSheet.create({
   },
   albumGlow: {
     position: 'absolute',
-    width: 320,
-    height: 320,
-    borderRadius: 160,
+    width: 290,
+    height: 290,
+    borderRadius: 145,
     backgroundColor: 'rgba(0, 0, 0, 0.55)',
     shadowColor: '#9B65E2',
     shadowOpacity: 10, //0.9
     shadowRadius: 30,
     shadowOffset: { width: 0, height: 14 },
   },
+  vinylRecord: {
+    width: 250,
+    height: 250,
+    borderRadius: 125,
+    backgroundColor: '#0a0a0a',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.6,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  vinylGroove1: {
+    position: 'absolute',
+    width: 236,
+    height: 236,
+    borderRadius: 118,
+    borderWidth: 1,
+    borderColor: 'rgba(50, 50, 50, 0.4)',
+  },
+  vinylGroove2: {
+    position: 'absolute',
+    width: 228,
+    height: 228,
+    borderRadius: 114,
+    borderWidth: 1,
+    borderColor: 'rgba(40, 40, 40, 0.3)',
+  },
+  vinylGroove3: {
+    position: 'absolute',
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    borderWidth: 1,
+    borderColor: 'rgba(30, 30, 30, 0.3)',
+  },
+  vinylGroove4: {
+    position: 'absolute',
+    width: 212,
+    height: 212,
+    borderRadius: 106,
+    borderWidth: 0.5,
+    borderColor: 'rgba(25, 25, 25, 0.2)',
+  },
   albumArtwork: {
-    width: 260,
-    height: 260,
-    borderRadius: 130,
+    width: 160,
+    height: 160,
+    borderRadius: 80,
     overflow: 'hidden',
-    //borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
+    borderWidth: 2,
+    borderColor: '#1a1a1a',
+    zIndex: 2,
   },
   albumArtworkPlaceholder: {
     backgroundColor: 'rgba(255, 255, 255, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  vinylCenter: {
+    position: 'absolute',
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#1a1a1a',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.8,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  vinylCenterHole: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#000',
+    borderWidth: 1,
+    borderColor: '#333',
   },
   trackTitle: {
     fontSize: 28,
@@ -1230,7 +1315,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    marginTop: 26,
+    marginTop: 30,
     paddingHorizontal: 26,
     paddingVertical: 12,
     borderRadius: 999,

@@ -3,6 +3,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import React, { useState, useRef, useEffect } from 'react';
 import { 
+    ActivityIndicator,
+    Alert,
+    Image,
     KeyboardAvoidingView, 
     Platform, 
     ScrollView, 
@@ -13,30 +16,93 @@ import {
     View 
 } from 'react-native';
 import { Colors } from '../../../constants/Colors.js';
-
-// Mock messages data - in a real app, this would come from a database
-const mockMessages = {
-    'john-doe': [
-        { id: 1, text: "Hey! How are you?", sender: 'them', time: '10:30 AM' },
-        { id: 2, text: "I'm good! Just listening to some new music", sender: 'me', time: '10:32 AM' },
-        { id: 3, text: "Check out this new track I found!", sender: 'them', time: '10:33 AM' },
-        { id: 4, text: "It's from an indie artist, really good stuff", sender: 'them', time: '10:33 AM' },
-        { id: 5, text: "Awesome! I'll check it out", sender: 'me', time: '10:35 AM' },
-    ],
-    'sarah-music': [
-        { id: 1, text: "The concert last night was incredible!", sender: 'them', time: '9:15 AM' },
-        { id: 2, text: "I wish I could have been there!", sender: 'me', time: '9:20 AM' },
-        { id: 3, text: "Next time for sure!", sender: 'them', time: '9:22 AM' },
-    ],
-};
+import { useAuth } from '../../../hooks/useAuth';
+import { getUserProfile, createChat, sendMessage, getGroupChat, sendGroupMessage } from '../../../services/firestoreService';
+import { subscribeToChatMessages, formatMessageDetailTime } from '../../../services/chatService';
+import { subscribeToGroupChatMessages, formatGroupMessageDetailTime } from '../../../services/groupChatService';
 
 export default function ChatDetailScreen() {
-    const { id, name, avatar } = useLocalSearchParams();
+    const { id: paramChatId, friendId, isGroup, isPublic } = useLocalSearchParams();
+    const { user } = useAuth();
     const router = useRouter();
     const navigation = useNavigation();
     const [message, setMessage] = useState('');
-    const [messages, setMessages] = useState(mockMessages[id] || []);
+    const [messages, setMessages] = useState([]);
+    const [chatId, setChatId] = useState(paramChatId !== 'new' ? paramChatId : null);
+    const [friendProfile, setFriendProfile] = useState(null);
+    const [groupChat, setGroupChat] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [sending, setSending] = useState(false);
     const scrollViewRef = useRef(null);
+    const unsubscribeRef = useRef(null);
+    
+    const isGroupChat = isGroup === 'true';
+    const isPublicGroup = isPublic === 'true';
+
+    // Load chat (1-on-1 or group) and setup
+    useEffect(() => {
+        if (!user?.uid) return;
+        if (!isGroupChat && !friendId) return;
+        if (isGroupChat && !chatId) return;
+        
+        const initializeChat = async () => {
+            try {
+                setLoading(true);
+                
+                if (isGroupChat) {
+                    // Load group chat
+                    const group = await getGroupChat(chatId, isPublicGroup);
+                    setGroupChat(group);
+                    
+                    // Subscribe to group messages
+                    const unsubscribe = subscribeToGroupChatMessages(
+                        chatId, 
+                        isPublicGroup, 
+                        (newMessages) => {
+                            setMessages(newMessages);
+                            setLoading(false);
+                        }
+                    );
+                    
+                    unsubscribeRef.current = unsubscribe;
+                } else {
+                    // Load 1-on-1 chat
+                    const profile = await getUserProfile(friendId);
+                    setFriendProfile(profile);
+                    
+                    // Get or create chat if needed
+                    let activeChatId = chatId;
+                    if (!activeChatId || activeChatId === 'new') {
+                        activeChatId = await createChat(user.uid, friendId);
+                        setChatId(activeChatId);
+                    }
+                    
+                    // Subscribe to messages
+                    if (activeChatId) {
+                        const unsubscribe = subscribeToChatMessages(activeChatId, (newMessages) => {
+                            setMessages(newMessages);
+                            setLoading(false);
+                        });
+                        
+                        unsubscribeRef.current = unsubscribe;
+                    }
+                }
+            } catch (error) {
+                console.error('Error initializing chat:', error);
+                setLoading(false);
+                Alert.alert('Error', 'Could not load chat. Please try again.');
+            }
+        };
+        
+        initializeChat();
+        
+        // Cleanup
+        return () => {
+            if (unsubscribeRef.current) {
+                unsubscribeRef.current();
+            }
+        };
+    }, [user, friendId, chatId, isGroupChat, isPublicGroup]);
 
     // Hide tab bar on this screen
     useEffect(() => {
@@ -82,16 +148,34 @@ export default function ChatDetailScreen() {
         scrollViewRef.current?.scrollToEnd({ animated: true });
     }, [messages]);
 
-    const handleSend = () => {
-        if (message.trim()) {
-            const newMessage = {
-                id: messages.length + 1,
-                text: message.trim(),
-                sender: 'me',
-                time: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
-            };
-            setMessages([...messages, newMessage]);
-            setMessage('');
+    const handleSend = async () => {
+        if (!message.trim() || !chatId || !user?.uid || sending) return;
+        
+        const messageText = message.trim();
+        setMessage(''); // Clear input immediately
+        setSending(true);
+        
+        try {
+            if (isGroupChat) {
+                await sendGroupMessage(chatId, isPublicGroup, user.uid, messageText);
+            } else {
+                await sendMessage(chatId, user.uid, messageText);
+            }
+        } catch (error) {
+            console.error('Error sending message:', error);
+            Alert.alert('Error', 'Could not send message. Please try again.');
+            setMessage(messageText); // Restore message on error
+        } finally {
+            setSending(false);
+        }
+    };
+
+    const handleGroupInfo = () => {
+        if (isGroupChat && chatId) {
+            router.push({
+                pathname: '/groups/settings/[id]',
+                params: { id: chatId, isPublic: isPublicGroup ? 'true' : 'false' }
+            });
         }
     };
 
@@ -110,13 +194,68 @@ export default function ChatDetailScreen() {
                 </TouchableOpacity>
                 
                 <View style={styles.headerCenter}>
-                    <View style={[styles.avatar, avatar?.length > 2 && styles.groupAvatar]}>
-                        <Text style={styles.avatarText}>{avatar}</Text>
-                    </View>
-                    <Text style={styles.headerTitle}>{name}</Text>
+                    {loading ? (
+                        <ActivityIndicator size="small" color="white" />
+                    ) : isGroupChat && groupChat ? (
+                        <>
+                            <View style={[styles.avatar, styles.groupAvatar]}>
+                                {groupChat.image ? (
+                                    <Image 
+                                        source={{ uri: groupChat.image }} 
+                                        style={styles.avatarImage}
+                                    />
+                                ) : (
+                                    <Text style={styles.avatarText}>
+                                        {(groupChat.name || 'Group')
+                                            .split(' ')
+                                            .map(word => word[0])
+                                            .join('')
+                                            .toUpperCase()
+                                            .slice(0, 2)}
+                                    </Text>
+                                )}
+                            </View>
+                            <View style={styles.groupHeaderInfo}>
+                                <Text style={styles.headerTitle}>
+                                    {groupChat.name || 'Group Chat'}
+                                </Text>
+                                <Text style={styles.groupMemberCount}>
+                                    {groupChat.memberCount} {groupChat.memberCount === 1 ? 'member' : 'members'}
+                                </Text>
+                            </View>
+                        </>
+                    ) : friendProfile ? (
+                        <>
+                            <View style={styles.avatar}>
+                                {friendProfile.profilePicture ? (
+                                    <Image 
+                                        source={{ uri: friendProfile.profilePicture }} 
+                                        style={styles.avatarImage}
+                                    />
+                                ) : (
+                                    <Text style={styles.avatarText}>
+                                        {(friendProfile.displayName || 'User')
+                                            .split(' ')
+                                            .map(word => word[0])
+                                            .join('')
+                                            .toUpperCase()
+                                            .slice(0, 2)}
+                                    </Text>
+                                )}
+                            </View>
+                            <Text style={styles.headerTitle}>
+                                {friendProfile.displayName || 'User'}
+                            </Text>
+                        </>
+                    ) : (
+                        <Text style={styles.headerTitle}>Chat</Text>
+                    )}
                 </View>
 
-                <TouchableOpacity style={styles.moreButton}>
+                <TouchableOpacity 
+                    style={styles.moreButton}
+                    onPress={isGroupChat ? handleGroupInfo : null}
+                >
                     <Ionicons name="ellipsis-vertical" size={24} color="white" />
                 </TouchableOpacity>
             </View>
@@ -128,25 +267,48 @@ export default function ChatDetailScreen() {
                 contentContainerStyle={styles.messagesContent}
                 showsVerticalScrollIndicator={false}
             >
-                {messages.map((msg) => (
-                    <View
-                        key={msg.id}
-                        style={[
-                            styles.messageWrapper,
-                            msg.sender === 'me' ? styles.myMessageWrapper : styles.theirMessageWrapper
-                        ]}
-                    >
-                        <View
-                            style={[
-                                styles.messageBubble,
-                                msg.sender === 'me' ? styles.myMessage : styles.theirMessage
-                            ]}
-                        >
-                            <Text style={styles.messageText}>{msg.text}</Text>
-                        </View>
-                        <Text style={styles.messageTime}>{msg.time}</Text>
+                {loading ? (
+                    <View style={styles.loadingContainer}>
+                        <ActivityIndicator size="large" color="white" />
+                        <Text style={styles.loadingText}>Loading messages...</Text>
                     </View>
-                ))}
+                ) : messages.length === 0 ? (
+                    <View style={styles.emptyContainer}>
+                        <Ionicons name="chatbubbles-outline" size={64} color="rgba(255, 255, 255, 0.3)" />
+                        <Text style={styles.emptyText}>No messages yet</Text>
+                        <Text style={styles.emptySubtext}>Send a message to start the conversation</Text>
+                    </View>
+                ) : (
+                    messages.map((msg) => {
+                        const isMyMessage = msg.from === user?.uid;
+                        return (
+                            <View
+                                key={msg.id}
+                                style={[
+                                    styles.messageWrapper,
+                                    isMyMessage ? styles.myMessageWrapper : styles.theirMessageWrapper
+                                ]}
+                            >
+                                {isGroupChat && !isMyMessage && msg.senderName && (
+                                    <Text style={styles.senderName}>{msg.senderName}</Text>
+                                )}
+                                <View
+                                    style={[
+                                        styles.messageBubble,
+                                        isMyMessage ? styles.myMessage : styles.theirMessage
+                                    ]}
+                                >
+                                    <Text style={styles.messageText}>{msg.text}</Text>
+                                </View>
+                                <Text style={styles.messageTime}>
+                                    {isGroupChat 
+                                        ? formatGroupMessageDetailTime(msg.createdAt)
+                                        : formatMessageDetailTime(msg.createdAt)}
+                                </Text>
+                            </View>
+                        );
+                    })
+                )}
             </ScrollView>
 
             {/* Input Area */}
@@ -171,15 +333,19 @@ export default function ChatDetailScreen() {
                     </View>
 
                     <TouchableOpacity 
-                        style={[styles.sendButton, message.trim() && styles.sendButtonActive]}
+                        style={[styles.sendButton, message.trim() && !sending && styles.sendButtonActive]}
                         onPress={handleSend}
-                        disabled={!message.trim()}
+                        disabled={!message.trim() || sending}
                     >
-                        <Ionicons 
-                            name="send" 
-                            size={22} 
-                            color={message.trim() ? 'white' : 'rgba(255, 255, 255, 0.5)'} 
-                        />
+                        {sending ? (
+                            <ActivityIndicator size="small" color="white" />
+                        ) : (
+                            <Ionicons 
+                                name="send" 
+                                size={22} 
+                                color={message.trim() ? 'white' : 'rgba(255, 255, 255, 0.5)'} 
+                            />
+                        )}
                     </TouchableOpacity>
                 </View>
             </KeyboardAvoidingView>
@@ -221,6 +387,12 @@ const styles = StyleSheet.create({
         backgroundColor: Colors.secondary,
         alignItems: 'center',
         justifyContent: 'center',
+        overflow: 'hidden',
+    },
+    avatarImage: {
+        width: 35,
+        height: 35,
+        borderRadius: 17.5,
     },
     groupAvatar: {
         backgroundColor: 'rgba(155, 101, 226, 0.3)',
@@ -235,6 +407,15 @@ const styles = StyleSheet.create({
         fontWeight: '600',
         color: 'white',
         fontFamily: 'InstrumentSerif-Regular',
+    },
+    groupHeaderInfo: {
+        alignItems: 'center',
+    },
+    groupMemberCount: {
+        fontSize: 12,
+        color: 'rgba(255, 255, 255, 0.7)',
+        fontFamily: 'Inter-VariableFont',
+        marginTop: 2,
     },
     moreButton: {
         width: 40,
@@ -280,6 +461,14 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontFamily: 'Inter-VariableFont',
         lineHeight: 22,
+    },
+    senderName: {
+        fontSize: 12,
+        color: 'rgba(255, 255, 255, 0.7)',
+        fontFamily: 'Inter-VariableFont',
+        fontWeight: '600',
+        marginBottom: 4,
+        paddingHorizontal: 4,
     },
     messageTime: {
         fontSize: 12,
@@ -329,6 +518,40 @@ const styles = StyleSheet.create({
     },
     sendButtonActive: {
         backgroundColor: Colors.secondary,
+    },
+    loadingContainer: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 60,
+    },
+    loadingText: {
+        color: 'rgba(255, 255, 255, 0.7)',
+        fontSize: 16,
+        fontFamily: 'Inter-VariableFont',
+        marginTop: 16,
+    },
+    emptyContainer: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 80,
+        paddingHorizontal: 40,
+    },
+    emptyText: {
+        color: 'white',
+        fontSize: 20,
+        fontFamily: 'InstrumentSerif-Regular',
+        marginTop: 20,
+        textAlign: 'center',
+    },
+    emptySubtext: {
+        color: 'rgba(255, 255, 255, 0.6)',
+        fontSize: 14,
+        fontFamily: 'Inter-VariableFont',
+        marginTop: 8,
+        textAlign: 'center',
+        lineHeight: 20,
     },
 });
 

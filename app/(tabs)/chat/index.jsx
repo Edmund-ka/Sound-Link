@@ -1,17 +1,28 @@
 import AntDesign from '@expo/vector-icons/AntDesign';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useRef, useState } from 'react';
-import { Animated, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Image, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { IconSymbol } from '../../../components/ui/icon-symbol.jsx';
 import { Colors } from '../../../constants/Colors.js';
 import { useRouter } from 'expo-router';
+import { useAuth } from '../../../hooks/useAuth';
+import { subscribeToUserFriends } from '../../../services/chatService';
+import { formatMessageTime } from '../../../services/chatService';
+import { subscribeToUserGroupChats, formatGroupMessageTime } from '../../../services/groupChatService';
 
 export default function ChatScreen() {
+    const { user } = useAuth();
     const [activeTab, setActiveTab] = useState('friends');
     const [searchExpanded, setSearchExpanded] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [friends, setFriends] = useState([]);
+    const [groups, setGroups] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [loadingGroups, setLoadingGroups] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     const searchInputRef = useRef(null);
+    const refreshTrigger = useRef(0);
     const searchHeight = useRef(new Animated.Value(0)).current;
     const router = useRouter();
 
@@ -50,12 +61,102 @@ export default function ChatScreen() {
         });
     };
 
-    const handleChatPress = (chatId, chatName, chatAvatar) => {
+    // Subscribe to friends and their chats with real-time updates
+    useEffect(() => {
+        if (!user?.uid) return;
+        
+        console.log('Setting up real-time listener for friends...');
+        setLoading(true);
+        
+        // Subscribe to real-time updates
+        const unsubscribe = subscribeToUserFriends(user.uid, (friendsWithChats) => {
+            console.log('Real-time update - Friends with chats:', friendsWithChats.length);
+            setFriends(friendsWithChats);
+            setLoading(false);
+            setRefreshing(false);
+        });
+        
+        // Cleanup subscription on unmount
+        return () => {
+            console.log('Cleaning up friends listener');
+            unsubscribe();
+        };
+    }, [user, refreshTrigger.current]);
+
+    // Subscribe to user's group chats with real-time updates
+    useEffect(() => {
+        if (!user?.uid) return;
+        
+        console.log('Setting up real-time listener for group chats...');
+        setLoadingGroups(true);
+        
+        // Subscribe to real-time updates
+        const unsubscribe = subscribeToUserGroupChats(user.uid, (groupChats) => {
+            console.log('Real-time update - Group chats:', groupChats.length);
+            setGroups(groupChats);
+            setLoadingGroups(false);
+            setRefreshing(false);
+        });
+        
+        // Cleanup subscription on unmount
+        return () => {
+            console.log('Cleaning up group chats listener');
+            unsubscribe();
+        };
+    }, [user, refreshTrigger.current]);
+
+    const onRefresh = () => {
+        setRefreshing(true);
+        // Trigger re-subscription by updating the ref
+        refreshTrigger.current += 1;
+    };
+
+    const handleChatPress = (friendId, chatId) => {
+        if (chatId) {
+            // Chat exists, navigate to it
+            router.push({
+                pathname: '/(tabs)/chat/[id]',
+                params: { id: chatId, friendId: friendId }
+            });
+        } else {
+            // No chat yet, will be created when user sends first message
+            router.push({
+                pathname: '/(tabs)/chat/[id]',
+                params: { id: 'new', friendId: friendId }
+            });
+        }
+    };
+
+    const handleGroupChatPress = (groupId, isPublic) => {
         router.push({
             pathname: '/(tabs)/chat/[id]',
-            params: { id: chatId, name: chatName, avatar: chatAvatar }
+            params: { 
+                id: groupId, 
+                isGroup: 'true',
+                isPublic: isPublic ? 'true' : 'false'
+            }
         });
     };
+
+    const handleCreateGroup = () => {
+        router.push('/groups/create');
+    };
+    
+    // Filter friends based on search query
+    const filteredFriends = friends.filter(friend => {
+        if (!searchQuery.trim()) return true;
+        const displayName = (friend.friendProfile.displayName || 'User').toLowerCase();
+        const query = searchQuery.toLowerCase();
+        return displayName.includes(query);
+    });
+
+    // Filter groups based on search query
+    const filteredGroups = groups.filter(group => {
+        if (!searchQuery.trim()) return true;
+        const groupName = (group.name || '').toLowerCase();
+        const query = searchQuery.toLowerCase();
+        return groupName.includes(query);
+    });
 
     return (
         <LinearGradient
@@ -71,7 +172,10 @@ export default function ChatScreen() {
                     >
                         <IconSymbol name="magnifyingglass" size={24} color="white" />
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.headerIcon}>
+                    <TouchableOpacity 
+                        style={styles.headerIcon}
+                        onPress={activeTab === 'groups' ? handleCreateGroup : null}
+                    >
                         <AntDesign name="plus" size={20} color="white" />
                     </TouchableOpacity>
                 </View>
@@ -122,286 +226,153 @@ export default function ChatScreen() {
                 </TouchableOpacity>
             </View>
             
-            <ScrollView style={styles.chatList} contentContainerStyle={{ paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
+            <ScrollView 
+                style={styles.chatList} 
+                contentContainerStyle={{ paddingBottom: 110 }} 
+                showsVerticalScrollIndicator={false}
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={onRefresh}
+                        tintColor="white"
+                        colors={['white']}
+                    />
+                }
+            >
                 {activeTab === 'friends' ? (
                     // Friends Tab Content
                     <View style={styles.section}>
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('john-doe', 'John Doe', 'JD')}>
-                            <View style={styles.avatar}>
-                                <Text style={styles.avatarText}>JD</Text>
+                        {loading ? (
+                            <View style={styles.loadingContainer}>
+                                <ActivityIndicator size="large" color="white" />
+                                <Text style={styles.loadingText}>Loading chats...</Text>
                             </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>John Doe</Text>
-                                <Text style={styles.lastMessage}>Hey! Check out this new track...</Text>
+                        ) : filteredFriends.length === 0 ? (
+                            <View style={styles.emptyContainer}>
+                                <Ionicons name="chatbubbles-outline" size={64} color="rgba(255, 255, 255, 0.3)" />
+                                <Text style={styles.emptyText}>
+                                    {searchQuery.trim() ? 'No friends found' : 'No friends yet'}
+                                </Text>
+                                <Text style={styles.emptySubtext}>
+                                    {searchQuery.trim() ? 'Try a different search' : 'Add friends from the Discover page to start chatting'}
+                                </Text>
                             </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>2m</Text>
-                                <View style={styles.unreadBadge}>
-                                    <Text style={styles.unreadCount}>2</Text>
-                                </View>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('sarah-music', 'Sarah Music', 'SM')}>
-                            <View style={styles.avatar}>
-                                <Text style={styles.avatarText}>SM</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Sarah Music</Text>
-                                <Text style={styles.lastMessage}>The concert was amazing!</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>1h</Text>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('mike-johnson', 'Mike Johnson', 'MJ')}>
-                            <View style={styles.avatar}>
-                                <Text style={styles.avatarText}>MJ</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Mike Johnson</Text>
-                                <Text style={styles.lastMessage}>Thanks for the playlist!</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>3h</Text>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('alex-lee', 'Alex Lee', 'AL')}>
-                            <View style={styles.avatar}>
-                                <Text style={styles.avatarText}>AL</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Alex Lee</Text>
-                                <Text style={styles.lastMessage}>New album dropped today!</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>5h</Text>
-                                <View style={styles.unreadBadge}>
-                                    <Text style={styles.unreadCount}>1</Text>
-                                </View>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('emma-wilson', 'Emma Wilson', 'EM')}>
-                            <View style={styles.avatar}>
-                                <Text style={styles.avatarText}>EM</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Emma Wilson</Text>
-                                <Text style={styles.lastMessage}>Can't wait for the concert!</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>6h</Text>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('david-johnson', 'David Johnson', 'DJ')}>
-                            <View style={styles.avatar}>
-                                <Text style={styles.avatarText}>DJ</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>David Johnson</Text>
-                                <Text style={styles.lastMessage}>Check out my new mix</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>8h</Text>
-                                <View style={styles.unreadBadge}>
-                                    <Text style={styles.unreadCount}>3</Text>
-                                </View>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('lisa-chen', 'Lisa Chen', 'LS')}>
-                            <View style={styles.avatar}>
-                                <Text style={styles.avatarText}>LS</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Lisa Chen</Text>
-                                <Text style={styles.lastMessage}>Thanks for the recommendation!</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>1d</Text>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('ryan-taylor', 'Ryan Taylor', 'RT')}>
-                            <View style={styles.avatar}>
-                                <Text style={styles.avatarText}>RT</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Ryan Taylor</Text>
-                                <Text style={styles.lastMessage}>The festival was incredible!</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>2d</Text>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('kate-martinez', 'Kate Martinez', 'KM')}>
-                            <View style={styles.avatar}>
-                                <Text style={styles.avatarText}>KM</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Kate Martinez</Text>
-                                <Text style={styles.lastMessage}>New playlist is fire 🔥</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>3d</Text>
-                                <View style={styles.unreadBadge}>
-                                    <Text style={styles.unreadCount}>2</Text>
-                                </View>
-                            </View>
-                        </TouchableOpacity>
+                        ) : (
+                            filteredFriends.map((friend) => {
+                                const displayName = friend.friendProfile.displayName || 'User';
+                                const initials = displayName
+                                    .split(' ')
+                                    .map(word => word[0])
+                                    .join('')
+                                    .toUpperCase()
+                                    .slice(0, 2);
+                                
+                                return (
+                                    <TouchableOpacity 
+                                        key={friend.friendId} 
+                                        style={styles.chatItem} 
+                                        onPress={() => handleChatPress(friend.friendId, friend.chatId)}
+                                    >
+                                        <View style={styles.avatar}>
+                                            {friend.friendProfile.profilePicture ? (
+                                                <Image 
+                                                    source={{ uri: friend.friendProfile.profilePicture }} 
+                                                    style={styles.avatarImage}
+                                                />
+                                            ) : (
+                                                <Text style={styles.avatarText}>{initials}</Text>
+                                            )}
+                                        </View>
+                                        <View style={styles.chatContent}>
+                                            <Text style={styles.chatName}>{displayName}</Text>
+                                            <Text style={styles.lastMessage} numberOfLines={1}>
+                                                {friend.lastMessage 
+                                                    ? friend.lastMessage.text 
+                                                    : 'No messages yet'}
+                                            </Text>
+                                        </View>
+                                        {friend.lastMessage && (
+                                            <View style={styles.chatMeta}>
+                                                <Text style={styles.time}>
+                                                    {formatMessageTime(friend.lastMessage.createdAt)}
+                                                </Text>
+                                            </View>
+                                        )}
+                                    </TouchableOpacity>
+                                );
+                            })
+                        )}
                     </View>
                 ) : (
                     // Group Chats Tab Content
                     <View style={styles.section}>
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('indie-music-lovers', 'Indie Music Lovers', '🎵')}>
-                            <View style={styles.groupAvatar}>
-                                <Text style={styles.avatarText}>🎵</Text>
+                        {loadingGroups ? (
+                            <View style={styles.loadingContainer}>
+                                <ActivityIndicator size="large" color="white" />
+                                <Text style={styles.loadingText}>Loading groups...</Text>
                             </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Indie Music Lovers</Text>
-                                <Text style={styles.lastMessage}>Alex: New album dropped today!</Text>
+                        ) : filteredGroups.length === 0 ? (
+                            <View style={styles.emptyContainer}>
+                                <Ionicons name="people-outline" size={64} color="rgba(255, 255, 255, 0.3)" />
+                                <Text style={styles.emptyText}>
+                                    {searchQuery.trim() ? 'No groups found' : 'No group chats yet'}
+                                </Text>
+                                <Text style={styles.emptySubtext}>
+                                    {searchQuery.trim() ? 'Try a different search' : 'Create a group or find recommended groups on the Discover page'}
+                                </Text>
                             </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>5m</Text>
-                                <View style={styles.unreadBadge}>
-                                    <Text style={styles.unreadCount}>5</Text>
-                                </View>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('rock-roll-crew', 'Rock & Roll Crew', '🎸')}>
-                            <View style={styles.groupAvatar}>
-                                <Text style={styles.avatarText}>🎸</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Rock & Roll Crew</Text>
-                                <Text style={styles.lastMessage}>Emma: Who's going to the show?</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>1h</Text>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('hip-hop-heads', 'Hip Hop Heads', '🎤')}>
-                            <View style={styles.groupAvatar}>
-                                <Text style={styles.avatarText}>🎤</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Hip Hop Heads</Text>
-                                <Text style={styles.lastMessage}>DJ Mike: Fresh beats incoming</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>2h</Text>
-                                <View style={styles.unreadBadge}>
-                                    <Text style={styles.unreadCount}>1</Text>
-                                </View>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('jazz-enthusiasts', 'Jazz Enthusiasts', '🎹')}>
-                            <View style={styles.groupAvatar}>
-                                <Text style={styles.avatarText}>🎹</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Jazz Enthusiasts</Text>
-                                <Text style={styles.lastMessage}>Lisa: Check out this Miles Davis track</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>4h</Text>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('electronic-music-fans', 'Electronic Music Fans', '🎧')}>
-                            <View style={styles.groupAvatar}>
-                                <Text style={styles.avatarText}>🎧</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Electronic Music Fans</Text>
-                                <Text style={styles.lastMessage}>DJ Mike: New synth sounds incoming</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>6h</Text>
-                                <View style={styles.unreadBadge}>
-                                    <Text style={styles.unreadCount}>4</Text>
-                                </View>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('blues-soul', 'Blues & Soul', '🎺')}>
-                            <View style={styles.groupAvatar}>
-                                <Text style={styles.avatarText}>🎺</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Blues & Soul</Text>
-                                <Text style={styles.lastMessage}>Sarah: This B.B. King solo is legendary</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>8h</Text>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('classical-music-society', 'Classical Music Society', '🎻')}>
-                            <View style={styles.groupAvatar}>
-                                <Text style={styles.avatarText}>🎻</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Classical Music Society</Text>
-                                <Text style={styles.lastMessage}>Emma: Beethoven's 9th never gets old</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>1d</Text>
-                                <View style={styles.unreadBadge}>
-                                    <Text style={styles.unreadCount}>2</Text>
-                                </View>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('drum-circle', 'Drum Circle', '🥁')}>
-                            <View style={styles.groupAvatar}>
-                                <Text style={styles.avatarText}>🥁</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Drum Circle</Text>
-                                <Text style={styles.lastMessage}>Alex: Practice session this weekend?</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>2d</Text>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('acoustic-sessions', 'Acoustic Sessions', '🎤')}>
-                            <View style={styles.groupAvatar}>
-                                <Text style={styles.avatarText}>🎤</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Acoustic Sessions</Text>
-                                <Text style={styles.lastMessage}>Mike: Open mic night was amazing!</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>3d</Text>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.chatItem} onPress={() => handleChatPress('music-producers', 'Music Producers', '🎵')}>
-                            <View style={styles.groupAvatar}>
-                                <Text style={styles.avatarText}>🎵</Text>
-                            </View>
-                            <View style={styles.chatContent}>
-                                <Text style={styles.chatName}>Music Producers</Text>
-                                <Text style={styles.lastMessage}>Lisa: New beat pack available</Text>
-                            </View>
-                            <View style={styles.chatMeta}>
-                                <Text style={styles.time}>4d</Text>
-                                <View style={styles.unreadBadge}>
-                                    <Text style={styles.unreadCount}>1</Text>
-                                </View>
-                            </View>
-                        </TouchableOpacity>
+                        ) : (
+                            <>
+                                {filteredGroups.map((group) => {
+                                    const groupName = group.name || 'Group Chat';
+                                    const initials = groupName
+                                        .split(' ')
+                                        .map(word => word[0])
+                                        .join('')
+                                        .toUpperCase()
+                                        .slice(0, 2);
+                                    
+                                    return (
+                                        <TouchableOpacity 
+                                            key={group.id} 
+                                            style={styles.chatItem} 
+                                            onPress={() => handleGroupChatPress(group.id, group.isPublic)}
+                                        >
+                                            <View style={styles.groupAvatar}>
+                                                {group.image ? (
+                                                    <Image 
+                                                        source={{ uri: group.image }} 
+                                                        style={styles.avatarImage}
+                                                    />
+                                                ) : (
+                                                    <Text style={styles.avatarText}>{initials}</Text>
+                                                )}
+                                            </View>
+                                            <View style={styles.chatContent}>
+                                                <View style={styles.groupNameContainer}>
+                                                    <Text style={styles.chatName}>{groupName}</Text>
+                                                    {!group.isPublic && (
+                                                        <Ionicons name="lock-closed" size={14} color="rgba(255, 255, 255, 0.6)" style={styles.lockIcon} />
+                                                    )}
+                                                </View>
+                                                <Text style={styles.lastMessage} numberOfLines={1}>
+                                                    {group.lastMessage 
+                                                        ? group.lastMessage.text 
+                                                        : `${group.memberCount} members`}
+                                                </Text>
+                                            </View>
+                                            {group.lastMessage && (
+                                                <View style={styles.chatMeta}>
+                                                    <Text style={styles.time}>
+                                                        {formatGroupMessageTime(group.lastMessage.createdAt)}
+                                                    </Text>
+                                                </View>
+                                            )}
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </>
+                        )}
                     </View>
                 )}
             </ScrollView>
@@ -527,6 +498,12 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         marginRight: 15,
+        overflow: 'hidden',
+    },
+    avatarImage: {
+        width: 50,
+        height: 50,
+        borderRadius: 25,
     },
     groupAvatar: {
         width: 50,
@@ -581,6 +558,48 @@ const styles = StyleSheet.create({
         color: 'white',
         fontSize: 12,
         fontWeight: 'bold',
+    },
+    loadingContainer: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 60,
+    },
+    loadingText: {
+        color: 'rgba(255, 255, 255, 0.7)',
+        fontSize: 16,
+        fontFamily: 'Inter-VariableFont',
+        marginTop: 16,
+    },
+    emptyContainer: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 80,
+        paddingHorizontal: 40,
+    },
+    emptyText: {
+        color: 'white',
+        fontSize: 20,
+        fontFamily: 'InstrumentSerif-Regular',
+        marginTop: 20,
+        textAlign: 'center',
+    },
+    emptySubtext: {
+        color: 'rgba(255, 255, 255, 0.6)',
+        fontSize: 14,
+        fontFamily: 'Inter-VariableFont',
+        marginTop: 8,
+        textAlign: 'center',
+        lineHeight: 20,
+    },
+    groupNameContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    lockIcon: {
+        marginLeft: 4,
     },
 });
 

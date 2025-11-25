@@ -20,6 +20,20 @@ service firebase.storage {
                    && request.resource.contentType.matches('image/.*');
     }
     
+    // Group Images - stored in group-images/{filename}
+    match /group-images/{filename} {
+      // Anyone authenticated can read group images
+      allow read: if request.auth != null;
+      
+      // Allow write only if:
+      // 1. User is authenticated
+      // 2. File size is less than 5MB
+      // 3. File is an image
+      allow write: if request.auth != null 
+                   && request.resource.size < 5 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+    }
+    
     // Deny all other access by default
     match /{allPaths=**} {
       allow read, write: if false;

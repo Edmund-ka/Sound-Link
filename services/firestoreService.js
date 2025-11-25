@@ -393,6 +393,7 @@ export const getAllUsers = async (currentUserId) => {
         users.push({
           id: doc.id,
           displayName: data.displayName || null,
+          email: data.email || null,
           profilePicture: data.profilePicture || null,
           favoriteGenres: data.favoriteGenres || [],
           spotifyGenres: data.spotifyGenres || [],
@@ -434,6 +435,7 @@ export const getUsersWithSpotify = async (currentUserId) => {
         users.push({
           id: doc.id,
           displayName: data.displayName || null,
+          email: data.email || null,
           profilePicture: data.profilePicture || null,
           favoriteGenres: data.favoriteGenres || [],
           spotifyGenres: data.spotifyGenres || [],
@@ -595,6 +597,7 @@ export const createPublicChat = async (chatData) => {
       isPublic: true,
       image: chatData.image || null,
       members: [chatData.createdBy],
+      admins: [chatData.createdBy], // Creator is admin by default
     });
     
     console.log('Public chat created:', newChatRef.id);
@@ -736,6 +739,419 @@ export const isPublicChatMember = async (userId, chatId) => {
     return chatData.members?.includes(userId) || false;
   } catch (error) {
     console.error('Error checking public chat membership:', error);
+    throw error;
+  }
+};
+
+/**
+ * PRIVATE GROUP CHATS
+ */
+
+/**
+ * Create a new private group chat
+ * @param {Object} chatData - Chat data
+ * @param {string} chatData.name - Chat name
+ * @param {string} chatData.description - Chat description
+ * @param {string} chatData.genre - Primary genre for the chat
+ * @param {string} chatData.createdBy - User ID of creator
+ * @param {string[]} chatData.members - Array of initial member user IDs
+ * @param {string} chatData.image - Optional image URL
+ * @returns {Promise<string>} Chat ID
+ */
+export const createPrivateGroupChat = async (chatData) => {
+  try {
+    // Ensure creator is in members list
+    const members = chatData.members || [];
+    if (!members.includes(chatData.createdBy)) {
+      members.push(chatData.createdBy);
+    }
+    
+    const newChatRef = await addDoc(collection(db, 'privateChats'), {
+      name: chatData.name,
+      description: chatData.description || '',
+      genre: chatData.genre || 'general',
+      memberCount: members.length,
+      createdBy: chatData.createdBy,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      isPublic: false,
+      image: chatData.image || null,
+      members: members,
+      admins: [chatData.createdBy], // Creator is admin by default
+    });
+    
+    console.log('Private group chat created:', newChatRef.id);
+    return newChatRef.id;
+  } catch (error) {
+    console.error('Error creating private group chat:', error);
+    throw error;
+  }
+};
+
+/**
+ * Get user's private group chats
+ * @param {string} userId - User ID
+ * @returns {Promise<Array>} Array of private group chats
+ */
+export const getUserPrivateGroupChats = async (userId) => {
+  try {
+    const privateChatsRef = collection(db, 'privateChats');
+    const q = query(
+      privateChatsRef,
+      where('members', 'array-contains', userId),
+      orderBy('updatedAt', 'desc')
+    );
+    
+    const snapshot = await getDocs(q);
+    const chats = [];
+    
+    snapshot.forEach((doc) => {
+      chats.push({
+        id: doc.id,
+        ...doc.data(),
+      });
+    });
+    
+    return chats;
+  } catch (error) {
+    console.error('Error getting user private group chats:', error);
+    throw error;
+  }
+};
+
+/**
+ * Get user's public group chats (that they've joined)
+ * @param {string} userId - User ID
+ * @returns {Promise<Array>} Array of public group chats
+ */
+export const getUserPublicGroupChats = async (userId) => {
+  try {
+    const publicChatsRef = collection(db, 'publicChats');
+    const q = query(
+      publicChatsRef,
+      where('members', 'array-contains', userId),
+      orderBy('updatedAt', 'desc')
+    );
+    
+    const snapshot = await getDocs(q);
+    const chats = [];
+    
+    snapshot.forEach((doc) => {
+      chats.push({
+        id: doc.id,
+        ...doc.data(),
+      });
+    });
+    
+    return chats;
+  } catch (error) {
+    console.error('Error getting user public group chats:', error);
+    throw error;
+  }
+};
+
+/**
+ * Get all user's group chats (both public and private)
+ * @param {string} userId - User ID
+ * @returns {Promise<Array>} Array of all group chats
+ */
+export const getUserAllGroupChats = async (userId) => {
+  try {
+    const [publicChats, privateChats] = await Promise.all([
+      getUserPublicGroupChats(userId),
+      getUserPrivateGroupChats(userId),
+    ]);
+    
+    // Combine and sort by updatedAt
+    const allChats = [...publicChats, ...privateChats].sort((a, b) => {
+      const aTime = a.updatedAt?.toMillis() || 0;
+      const bTime = b.updatedAt?.toMillis() || 0;
+      return bTime - aTime;
+    });
+    
+    return allChats;
+  } catch (error) {
+    console.error('Error getting all user group chats:', error);
+    throw error;
+  }
+};
+
+/**
+ * Get a specific group chat (public or private)
+ * @param {string} chatId - Chat ID
+ * @param {boolean} isPublic - Whether it's a public chat
+ * @returns {Promise<Object>} Group chat data
+ */
+export const getGroupChat = async (chatId, isPublic = true) => {
+  try {
+    const collection = isPublic ? 'publicChats' : 'privateChats';
+    const chatRef = doc(db, collection, chatId);
+    const chatSnap = await getDoc(chatRef);
+    
+    if (!chatSnap.exists()) {
+      return null;
+    }
+    
+    return {
+      id: chatSnap.id,
+      ...chatSnap.data(),
+    };
+  } catch (error) {
+    console.error('Error getting group chat:', error);
+    throw error;
+  }
+};
+
+/**
+ * Join a private group chat (requires invite/permission)
+ * @param {string} userId - User ID
+ * @param {string} chatId - Chat ID
+ * @returns {Promise<void>}
+ */
+export const joinPrivateGroupChat = async (userId, chatId) => {
+  try {
+    const chatRef = doc(db, 'privateChats', chatId);
+    
+    await updateDoc(chatRef, {
+      members: arrayUnion(userId),
+      memberCount: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+    
+    console.log('User joined private group chat:', chatId);
+  } catch (error) {
+    console.error('Error joining private group chat:', error);
+    throw error;
+  }
+};
+
+/**
+ * Leave a private group chat
+ * @param {string} userId - User ID
+ * @param {string} chatId - Chat ID
+ * @returns {Promise<void>}
+ */
+export const leavePrivateGroupChat = async (userId, chatId) => {
+  try {
+    const chatRef = doc(db, 'privateChats', chatId);
+    
+    await updateDoc(chatRef, {
+      members: arrayRemove(userId),
+      memberCount: increment(-1),
+      updatedAt: serverTimestamp(),
+    });
+    
+    console.log('User left private group chat:', chatId);
+  } catch (error) {
+    console.error('Error leaving private group chat:', error);
+    throw error;
+  }
+};
+
+/**
+ * Send a message in a group chat (public or private)
+ * @param {string} chatId - Chat ID
+ * @param {boolean} isPublic - Whether it's a public chat
+ * @param {string} from - Sender user ID
+ * @param {string} text - Message text
+ * @param {Object} trackShare - Optional track share data
+ * @returns {Promise<string>} Message ID
+ */
+export const sendGroupMessage = async (chatId, isPublic, from, text, trackShare = null) => {
+  try {
+    const collectionName = isPublic ? 'publicChats' : 'privateChats';
+    const messagesRef = collection(db, collectionName, chatId, 'messages');
+    const messageRef = await addDoc(messagesRef, {
+      from,
+      text,
+      trackShare: trackShare || null,
+      createdAt: serverTimestamp(),
+    });
+    
+    // Update chat's updatedAt timestamp
+    const chatRef = doc(db, collectionName, chatId);
+    await updateDoc(chatRef, {
+      updatedAt: serverTimestamp(),
+    });
+    
+    console.log('Group message sent:', messageRef.id);
+    return messageRef.id;
+  } catch (error) {
+    console.error('Error sending group message:', error);
+    throw error;
+  }
+};
+
+/**
+ * GROUP ADMIN FUNCTIONS
+ */
+
+/**
+ * Update group chat details
+ * @param {string} chatId - Chat ID
+ * @param {boolean} isPublic - Whether it's a public chat
+ * @param {Object} updates - Fields to update
+ * @returns {Promise<void>}
+ */
+export const updateGroupChat = async (chatId, isPublic, updates) => {
+  try {
+    const collectionName = isPublic ? 'publicChats' : 'privateChats';
+    const chatRef = doc(db, collectionName, chatId);
+    
+    await updateDoc(chatRef, {
+      ...updates,
+      updatedAt: serverTimestamp(),
+    });
+    
+    console.log('Group chat updated:', chatId);
+  } catch (error) {
+    console.error('Error updating group chat:', error);
+    throw error;
+  }
+};
+
+/**
+ * Remove a member from group chat (admin only)
+ * @param {string} chatId - Chat ID
+ * @param {boolean} isPublic - Whether it's a public chat
+ * @param {string} userId - User ID to remove
+ * @returns {Promise<void>}
+ */
+export const removeGroupMember = async (chatId, isPublic, userId) => {
+  try {
+    const collectionName = isPublic ? 'publicChats' : 'privateChats';
+    const chatRef = doc(db, collectionName, chatId);
+    
+    await updateDoc(chatRef, {
+      members: arrayRemove(userId),
+      memberCount: increment(-1),
+      updatedAt: serverTimestamp(),
+    });
+    
+    console.log('Member removed from group:', userId);
+  } catch (error) {
+    console.error('Error removing group member:', error);
+    throw error;
+  }
+};
+
+/**
+ * Add a member to group chat (admin only for private, anyone for public via join)
+ * @param {string} chatId - Chat ID
+ * @param {boolean} isPublic - Whether it's a public chat
+ * @param {string} userId - User ID to add
+ * @returns {Promise<void>}
+ */
+export const addGroupMember = async (chatId, isPublic, userId) => {
+  try {
+    const collectionName = isPublic ? 'publicChats' : 'privateChats';
+    const chatRef = doc(db, collectionName, chatId);
+    
+    await updateDoc(chatRef, {
+      members: arrayUnion(userId),
+      memberCount: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+    
+    console.log('Member added to group:', userId);
+  } catch (error) {
+    console.error('Error adding group member:', error);
+    throw error;
+  }
+};
+
+/**
+ * Make a member an admin
+ * @param {string} chatId - Chat ID
+ * @param {boolean} isPublic - Whether it's a public chat
+ * @param {string} userId - User ID to make admin
+ * @returns {Promise<void>}
+ */
+export const makeGroupAdmin = async (chatId, isPublic, userId) => {
+  try {
+    const collectionName = isPublic ? 'publicChats' : 'privateChats';
+    const chatRef = doc(db, collectionName, chatId);
+    
+    await updateDoc(chatRef, {
+      admins: arrayUnion(userId),
+      updatedAt: serverTimestamp(),
+    });
+    
+    console.log('User made admin:', userId);
+  } catch (error) {
+    console.error('Error making user admin:', error);
+    throw error;
+  }
+};
+
+/**
+ * Remove admin status from a member
+ * @param {string} chatId - Chat ID
+ * @param {boolean} isPublic - Whether it's a public chat
+ * @param {string} userId - User ID to remove admin from
+ * @returns {Promise<void>}
+ */
+export const removeGroupAdmin = async (chatId, isPublic, userId) => {
+  try {
+    const collectionName = isPublic ? 'publicChats' : 'privateChats';
+    const chatRef = doc(db, collectionName, chatId);
+    
+    await updateDoc(chatRef, {
+      admins: arrayRemove(userId),
+      updatedAt: serverTimestamp(),
+    });
+    
+    console.log('Admin status removed:', userId);
+  } catch (error) {
+    console.error('Error removing admin status:', error);
+    throw error;
+  }
+};
+
+/**
+ * Delete a group chat (creator only)
+ * @param {string} chatId - Chat ID
+ * @param {boolean} isPublic - Whether it's a public chat
+ * @returns {Promise<void>}
+ */
+export const deleteGroupChat = async (chatId, isPublic) => {
+  try {
+    const collectionName = isPublic ? 'publicChats' : 'privateChats';
+    const chatRef = doc(db, collectionName, chatId);
+    
+    // Note: This only deletes the chat document
+    // Messages subcollection will need to be deleted separately if needed
+    // Or use Firebase Functions for cascading delete
+    await deleteDoc(chatRef);
+    
+    console.log('Group chat deleted:', chatId);
+  } catch (error) {
+    console.error('Error deleting group chat:', error);
+    throw error;
+  }
+};
+
+/**
+ * Check if user is admin of a group
+ * @param {string} chatId - Chat ID
+ * @param {boolean} isPublic - Whether it's a public chat
+ * @param {string} userId - User ID to check
+ * @returns {Promise<boolean>} True if user is admin
+ */
+export const isGroupAdmin = async (chatId, isPublic, userId) => {
+  try {
+    const collectionName = isPublic ? 'publicChats' : 'privateChats';
+    const chatRef = doc(db, collectionName, chatId);
+    const chatSnap = await getDoc(chatRef);
+    
+    if (!chatSnap.exists()) {
+      return false;
+    }
+    
+    const chatData = chatSnap.data();
+    return chatData.admins?.includes(userId) || chatData.createdBy === userId;
+  } catch (error) {
+    console.error('Error checking admin status:', error);
     throw error;
   }
 };
