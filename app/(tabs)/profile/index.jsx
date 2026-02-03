@@ -48,7 +48,11 @@ export default function Profile(){
 
               <View style={styles.header}>
                   <Text style={styles.title}>Profile</Text>
-                     <TouchableOpacity activeOpacity={0.6} style={styles.notificationButton}>
+                     <TouchableOpacity 
+                         activeOpacity={0.6} 
+                         style={styles.notificationButton}
+                         onPress={() => router.push('/(tabs)/profile/notifications')}
+                     >
                          <FontAwesome5 name="bell" size={24} color="white" />
                      </TouchableOpacity>
               </View>

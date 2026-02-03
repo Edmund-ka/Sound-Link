@@ -20,6 +20,20 @@ export default function ProfileLayout() {
                     presentation: 'card',
                 }}
             />
+            <Stack.Screen 
+                name="notifications" 
+                options={{
+                    headerShown: false,
+                    presentation: 'card',
+                }}
+            />
+            <Stack.Screen 
+                name="notification/[id]" 
+                options={{
+                    headerShown: false,
+                    presentation: 'card',
+                }}
+            />
         </Stack>
     );
 }

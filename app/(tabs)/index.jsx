@@ -267,12 +267,6 @@ export default function HomeScreen() {
               Welcome, {userData.displayName || user?.displayName || 'User'}
             </Text>
             <View style={styles.headerRightContainer}>
-              <TouchableOpacity
-                activeOpacity={0.6}
-                style={styles.notificationButton}
-              >
-                <FontAwesome5 name="bell" size={24} color="white" />
-              </TouchableOpacity>
               {userData.profilePicture ? (
                 <Image
                   source={{ uri: userData.profilePicture }}
@@ -1105,16 +1099,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-  },
-  notificationButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
   },
   headerProfilePic: {
     width: 44,
