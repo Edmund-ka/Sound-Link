@@ -1,27 +1,31 @@
+// Discover page — shows recommended friends, music sections, and groups
+
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@react-native-async-storage/async-storage'; // saves data on the phone
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { router } from 'expo-router'; // used to navigate between screens
+import { doc, onSnapshot } from 'firebase/firestore'; // onSnapshot = live database updates
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Image, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import PublicChatCard from '../../components/PublicChatCard.jsx';
 import SpotifyConnectionModal from '../../components/SpotifyConnectionModal.jsx';
 import { IconSymbol } from '../../components/ui/icon-symbol.jsx';
 import { Colors } from '../../constants/Colors.js';
-import { useAuth } from '../../hooks/useAuth.js';
-import { fetchWithCache } from '../../services/contentCache.js';
-import { getRecommendedUsers, getUserWeightedGenres } from '../../services/discoveryService.js';
+import { useAuth } from '../../hooks/useAuth.js'; // gets the logged-in user
+import { fetchWithCache } from '../../services/contentCache.js'; // caches API results
+import { getRecommendedUsers, getUserWeightedGenres } from '../../services/discoveryService.js'; // friend matching logic
 import { addFriend, createChat, getPublicChats, joinPublicChat } from '../../services/firestoreService.js';
 import { fetchFeaturedPlaylists, fetchNewReleases, fetchTopArtistsByGenres, fetchTopPlaylistsByGenres, fetchTopTracksByGenres, fetchTrendingTracks, searchSpotify } from '../../services/spotifyService.js';
 import { db } from '../../utils/firebase.js';
 
 export default function DiscoverScreen() {
-    const { user } = useAuth();
-    const [searchExpanded, setSearchExpanded] = useState(false);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [userData, setUserData] = useState(null);
-    const [recommendedUsers, setRecommendedUsers] = useState([]);
+    const { user } = useAuth(); // currently logged-in user
+
+    // useState holds data that can change and re-render the screen
+    const [searchExpanded, setSearchExpanded] = useState(false); // is the search bar open?
+    const [searchQuery, setSearchQuery] = useState(''); // what the user typed
+    const [userData, setUserData] = useState(null); // this user's profile from Firestore
+    const [recommendedUsers, setRecommendedUsers] = useState([]); // people we suggest as friends
     const [loadingUsers, setLoadingUsers] = useState(true);
     const [topArtists, setTopArtists] = useState([]);
     const [topTracks, setTopTracks] = useState([]);
@@ -40,15 +44,17 @@ export default function DiscoverScreen() {
     const [loadingNewReleases, setLoadingNewReleases] = useState(false);
     const [loadingTrending, setLoadingTrending] = useState(false);
     const [loadingPublicChats, setLoadingPublicChats] = useState(false);
-    const [refreshing, setRefreshing] = useState(false);
+    const [refreshing, setRefreshing] = useState(false); // pull-to-refresh spinner
     const [showSpotifyModal, setShowSpotifyModal] = useState(false);
     const [searchResults, setSearchResults] = useState({ artists: [], tracks: [], playlists: [] });
     const [searchingMusic, setSearchingMusic] = useState(false);
-    const [addingFriends, setAddingFriends] = useState(new Set());
-    const [joiningGroups, setJoiningGroups] = useState(new Set());
-    const searchInputRef = useRef(null);
-    const searchHeight = useRef(new Animated.Value(0)).current;
-    const searchTimeout = useRef(null);
+    const [addingFriends, setAddingFriends] = useState(new Set()); // which friend buttons are loading
+    const [joiningGroups, setJoiningGroups] = useState(new Set()); // which join buttons are loading
+
+    // useRef stores values without causing a re-render
+    const searchInputRef = useRef(null); // reference to the search input (to focus it)
+    const searchHeight = useRef(new Animated.Value(0)).current; // animates search bar open/close
+    const searchTimeout = useRef(null); // timer for waiting before searching
     const artistRefreshRotation = useRef(new Animated.Value(0)).current;
     const trackRefreshRotation = useRef(new Animated.Value(0)).current;
     const playlistRefreshRotation = useRef(new Animated.Value(0)).current;
@@ -58,11 +64,12 @@ export default function DiscoverScreen() {
     const trendingRefreshRotation = useRef(new Animated.Value(0)).current;
     const chatsRefreshRotation = useRef(new Animated.Value(0)).current;
 
+    // Listen for live updates to this user's profile
     useEffect(() => {
-        if (!user?.uid) return;
+        if (!user?.uid) return; // stop if not logged in
 
-        // Subscribe to user document for real-time updates
         const userRef = doc(db, 'users', user.uid);
+        // onSnapshot runs every time this document changes
         const unsubscribe = onSnapshot(userRef, (snap) => {
             const data = snap.data();
             setUserData(data);
@@ -70,30 +77,31 @@ export default function DiscoverScreen() {
             console.error('Error fetching user data:', error);
         });
 
+        // cleanup: stop listening when leaving the screen
         return () => unsubscribe();
     }, [user]);
 
-    // Check and show Spotify modal for non-connected users
+    // Show "connect Spotify" popup if they haven't connected yet
     useEffect(() => {
         const checkSpotifyModal = async () => {
             if (!user?.uid || !userData) return;
             
             const hasSpotify = userData.linked?.spotify?.connected;
+            // Check if they already dismissed this popup
             const modalDismissed = await AsyncStorage.getItem(`spotifyModalDismissed_${user.uid}`);
             
             if (!hasSpotify && !modalDismissed) {
-                // Show modal after a short delay
-                setTimeout(() => setShowSpotifyModal(true), 2000);
+                setTimeout(() => setShowSpotifyModal(true), 2000); // wait 2 seconds then show
             }
         };
         
         checkSpotifyModal();
     }, [user, userData]);
 
+    // Load recommended friends
     useEffect(() => {
         if (!user?.uid) return;
 
-        // Fetch recommended users
         const fetchRecommendedUsers = async () => {
             try {
                 setLoadingUsers(true);
@@ -102,23 +110,22 @@ export default function DiscoverScreen() {
             } catch (error) {
                 console.error('Error fetching recommended users:', error);
             } finally {
-                setLoadingUsers(false);
+                setLoadingUsers(false); // always turn off loading, even if it failed
             }
         };
 
         fetchRecommendedUsers();
     }, [user]);
 
-    // Fetch generic content (works for all users) with caching
+    // Load shared content (trending, featured, etc.) — runs once when page opens
     useEffect(() => {
         const fetchGenericContent = async () => {
             try {
-                // Fetch featured playlists, new releases, trending content, and public chats in parallel
-                // Use caching to reduce API calls
+                // Promise.all = fetch all of these at the same time
                 const [featured, releases, trending, chats] = await Promise.all([
                     fetchWithCache('featured_playlists', () => fetchFeaturedPlaylists(20)).catch(err => {
                         console.error('Error fetching featured playlists:', err);
-                        return [];
+                        return []; // if one fails, return empty instead of crashing
                     }),
                     fetchWithCache('new_releases', () => fetchNewReleases(20)).catch(err => {
                         console.error('Error fetching new releases:', err);
@@ -151,23 +158,22 @@ export default function DiscoverScreen() {
         };
 
         fetchGenericContent();
-    }, []);
+    }, []); // empty [] = only run once
 
+    // Load music based on this user's genres
     useEffect(() => {
         if (!user?.uid || !userData) return;
 
-        // Fetch genre-based top content
         const fetchGenreBasedContent = async () => {
             try {
                 setLoadingContent(true);
                 
-                // Get user's weighted genres (will fallback to defaults if none)
+                // Get their ranked genres (Spotify + signup)
                 const weightedGenres = getUserWeightedGenres(userData);
                 
                 console.log('Fetching genre-based content with genres:', weightedGenres);
                 
-                // Fetch all content in parallel
-                // These work for both Spotify-connected and non-connected users
+                // Fetch artists, tracks, and playlists at the same time
                 const [artists, tracks, playlists] = await Promise.all([
                     fetchTopArtistsByGenres(weightedGenres).catch(err => {
                         console.error('Error fetching top artists:', err);
@@ -202,57 +208,55 @@ export default function DiscoverScreen() {
         fetchGenreBasedContent();
     }, [user, userData]);
 
-    // Fetch recommended groups based on user preferences
+    // Score and rank public groups for this user
     useEffect(() => {
         if (!user?.uid || !userData || !publicChats.length) return;
 
         const getRecommendedGroups = () => {
             try {
-                // Get user's weighted genres
                 const weightedGenres = getUserWeightedGenres(userData);
                 const userGenres = weightedGenres.map(g => g.toLowerCase());
                 
-                // Filter groups the user is not already a member of
+                // Remove groups they're already in
                 let availableGroups = publicChats.filter(chat => 
                     !chat.members?.includes(user.uid)
                 );
                 
-                // Score each group based on genre match
+                // Give each group a score
                 const scoredGroups = availableGroups.map(group => {
                     let score = 0;
                     const groupGenre = (group.genre || '').toLowerCase();
                     
-                    // Exact genre match gets highest score
+                    // Matching genre = more points
                     if (userGenres.includes(groupGenre)) {
                         const genreIndex = userGenres.indexOf(groupGenre);
-                        score = 100 - (genreIndex * 10); // First preference gets 100, second 90, etc.
+                        score = 100 - (genreIndex * 10); // top genre = 100, next = 90, etc.
                     }
                     
-                    // Boost score for active groups (has members)
+                    // More members = small bonus
                     if (group.memberCount > 1) {
-                        score += Math.min(group.memberCount, 20); // Up to 20 points for popularity
+                        score += Math.min(group.memberCount, 20);
                     }
                     
-                    // Boost recently updated groups
+                    // Recently active = small bonus
                     if (group.updatedAt) {
                         try {
-                            // Handle both Firestore Timestamp and regular Date objects
                             const updateTime = group.updatedAt.toMillis ? 
                                 group.updatedAt.toMillis() : 
                                 (group.updatedAt.seconds ? group.updatedAt.seconds * 1000 : group.updatedAt);
                             const daysSinceUpdate = (Date.now() - updateTime) / (1000 * 60 * 60 * 24);
                             if (daysSinceUpdate < 7) {
-                                score += 10; // Recent activity bonus
+                                score += 10;
                             }
                         } catch (e) {
-                            // Silently handle timestamp conversion errors
+                            // ignore bad dates
                         }
                     }
                     
-                    return { ...group, score };
+                    return { ...group, score }; // keep all group fields + add score
                 });
                 
-                // Sort by score and take top 10
+                // Highest score first, keep top 10
                 const topGroups = scoredGroups
                     .sort((a, b) => b.score - a.score)
                     .slice(0, 10);
@@ -272,13 +276,14 @@ export default function DiscoverScreen() {
         getRecommendedGroups();
     }, [user, userData, publicChats]);
 
-    // Helper function to get weighted genres
+    // Shortcut to get this user's genres
     const getWeightedGenres = () => {
         if (!userData) return [];
         return getUserWeightedGenres(userData);
     };
 
     // Animation effects for refresh buttons
+    // When a section is loading, spin its refresh icon
     useEffect(() => {
         if (loadingArtists) {
             const animation = Animated.loop(
@@ -289,7 +294,7 @@ export default function DiscoverScreen() {
                 })
             );
             animation.start();
-            return () => animation.stop();
+            return () => animation.stop(); // stop spinning when done
         } else {
             artistRefreshRotation.setValue(0);
         }
@@ -407,7 +412,7 @@ export default function DiscoverScreen() {
         }
     }, [loadingPublicChats]);
 
-    // Refresh functions for each category
+    // --- Refresh functions: reload one section at a time ---
     const refreshArtists = async () => {
         if (!user?.uid || !userData) return;
         
@@ -518,6 +523,7 @@ export default function DiscoverScreen() {
         }
     };
 
+    // Pull-to-refresh: reload everything at once
     const onRefresh = async () => {
         setRefreshing(true);
         await Promise.all([
@@ -533,11 +539,13 @@ export default function DiscoverScreen() {
         setRefreshing(false);
     };
 
+    // Go to Spotify linking screen
     const handleSpotifyConnect = () => {
         setShowSpotifyModal(false);
         router.push('/(auth)/music-linking');
     };
 
+    // Close popup and remember so we don't show it again
     const handleSpotifyModalDismiss = async () => {
         setShowSpotifyModal(false);
         if (user?.uid) {
@@ -545,9 +553,9 @@ export default function DiscoverScreen() {
         }
     };
 
+    // Open or close the search bar with animation
     const toggleSearch = () => {
         if (searchExpanded) {
-            // Close search
             setSearchQuery('');
             Animated.timing(searchHeight, {
                 toValue: 0,
@@ -557,23 +565,23 @@ export default function DiscoverScreen() {
                 setSearchExpanded(false);
             });
         } else {
-            // Open search
             setSearchExpanded(true);
             Animated.timing(searchHeight, {
                 toValue: 60,
                 duration: 300,
                 useNativeDriver: false,
             }).start(() => {
-                searchInputRef.current?.focus();
+                searchInputRef.current?.focus(); // put cursor in the input
             });
         }
     };
 
+    // Close search and clear results
     const collapseSearch = () => {
         setSearchQuery('');
         setSearchResults({ artists: [], tracks: [], playlists: [] });
         if (searchTimeout.current) {
-            clearTimeout(searchTimeout.current);
+            clearTimeout(searchTimeout.current); // cancel pending search
         }
         Animated.timing(searchHeight, {
             toValue: 0,
@@ -584,22 +592,23 @@ export default function DiscoverScreen() {
         });
     };
 
-    // Handle search query changes with debounce
+    // Called every time the user types in search
+    // Waits 500ms after they stop typing before calling Spotify (debounce)
     const handleSearchChange = (text) => {
         setSearchQuery(text);
         
-        // Clear previous timeout
+        // Cancel the previous timer
         if (searchTimeout.current) {
             clearTimeout(searchTimeout.current);
         }
         
-        // If search is empty, clear results
+        // Empty search = clear results
         if (!text.trim()) {
             setSearchResults({ artists: [], tracks: [], playlists: [] });
             return;
         }
         
-        // Debounce search
+        // Wait 500ms, then search Spotify
         searchTimeout.current = setTimeout(async () => {
             try {
                 setSearchingMusic(true);
@@ -614,14 +623,14 @@ export default function DiscoverScreen() {
         }, 500);
     };
 
-    // Helper function to get display name for a user
+    // Pick a name to show for a user
     const getUserDisplayName = (user) => {
         if (user.displayName) return user.displayName;
-        if (user.email) return user.email.split('@')[0];
+        if (user.email) return user.email.split('@')[0]; // use part before @
         return `user_${user.id.slice(0, 6)}`;
     };
 
-    // Helper function to get initials for a user
+    // Get initials for avatar (e.g. "John Doe" → "JD")
     const getUserInitials = (user) => {
         if (user.displayName) {
             return user.displayName
@@ -637,15 +646,15 @@ export default function DiscoverScreen() {
         return user.id.slice(0, 2).toUpperCase();
     };
 
-    // Filter recommended users based on search query
+    // Filter friends list by search text
     const filteredRecommendedUsers = recommendedUsers.filter(user => {
-        if (!searchQuery.trim()) return true;
+        if (!searchQuery.trim()) return true; // no search = show all
         const displayName = getUserDisplayName(user).toLowerCase();
         const query = searchQuery.toLowerCase();
         return displayName.includes(query);
     });
 
-    // Check if we have any search results
+    // True if search found anything
     const hasSearchResults = searchQuery.trim() && (
         searchResults.artists.length > 0 ||
         searchResults.tracks.length > 0 ||
@@ -653,24 +662,24 @@ export default function DiscoverScreen() {
         filteredRecommendedUsers.length > 0
     );
 
-    // Handle adding a friend
+    // Add someone as a friend, then offer to open a chat
     const handleAddFriend = async (userId) => {
         if (!user?.uid) return;
         
+        // Mark this button as loading
         setAddingFriends(prev => new Set(prev).add(userId));
         
         try {
-            // Add friend to Firestore
             await addFriend(user.uid, userId);
             
-            // Remove from adding state
+            // Remove loading state
             setAddingFriends(prev => {
                 const newSet = new Set(prev);
                 newSet.delete(userId);
                 return newSet;
             });
             
-            // Show success alert with options
+            // Ask if they want to start chatting
             Alert.alert(
                 'Friend Added!',
                 'You can now chat with this friend.',
@@ -686,9 +695,7 @@ export default function DiscoverScreen() {
                         text: 'Start Chat',
                         onPress: async () => {
                             try {
-                                // Create or get existing chat
                                 const chatId = await createChat(user.uid, userId);
-                                // Navigate to chat detail page
                                 router.push(`/(tabs)/chat/${chatId}?friendId=${userId}`);
                             } catch (error) {
                                 console.error('Error creating chat:', error);
@@ -702,14 +709,12 @@ export default function DiscoverScreen() {
         } catch (error) {
             console.error('Error adding friend:', error);
             
-            // Remove from adding state
             setAddingFriends(prev => {
                 const newSet = new Set(prev);
                 newSet.delete(userId);
                 return newSet;
             });
             
-            // Show error alert
             Alert.alert(
                 'Error',
                 'Could not add friend. Please try again.',
@@ -718,26 +723,24 @@ export default function DiscoverScreen() {
         }
     };
 
+    // Join a public group chat
     const handleJoinGroup = async (groupId, groupName) => {
         if (!user?.uid) return;
         
         setJoiningGroups(prev => new Set(prev).add(groupId));
         
         try {
-            // Join the group
             await joinPublicChat(groupId, user.uid);
             
-            // Remove from joining state
             setJoiningGroups(prev => {
                 const newSet = new Set(prev);
                 newSet.delete(groupId);
                 return newSet;
             });
             
-            // Remove from recommended groups
+            // Remove from the recommended list (they're now a member)
             setRecommendedGroups(prev => prev.filter(g => g.id !== groupId));
             
-            // Show success alert with options
             Alert.alert(
                 'Joined Group!',
                 `You've joined ${groupName}`,
@@ -765,14 +768,12 @@ export default function DiscoverScreen() {
         } catch (error) {
             console.error('Error joining group:', error);
             
-            // Remove from joining state
             setJoiningGroups(prev => {
                 const newSet = new Set(prev);
                 newSet.delete(groupId);
                 return newSet;
             });
             
-            // Show error alert
             Alert.alert(
                 'Error',
                 'Could not join group. Please try again.',

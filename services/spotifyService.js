@@ -16,7 +16,8 @@ export const fetchSpotifyUserProfile = async (accessToken) => {
     });
 
     if (!response.ok) {
-      throw new Error(`Spotify API error: ${response.status}`);
+      const body = await response.text().catch(() => '');
+      throw new Error(`Spotify API error: ${response.status}${body ? ` — ${body}` : ''}`);
     }
 
     const data = await response.json();

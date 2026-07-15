@@ -1,3 +1,6 @@
+// Layout for detail screens opened from Discover (artist, playlist, user, etc.)
+// Stack = screens stacked on top of each other (like opening a page over the feed)
+
 import { Stack } from 'expo-router';
 import React from 'react';
 
@@ -5,13 +8,14 @@ export default function DiscoverMediaLayout() {
     return (
         <Stack 
             screenOptions={{ 
-                header: () => null,
+                header: () => null, // hide the default header
                 headerShown: false, 
-                presentation: 'transparentModal',
+                presentation: 'transparentModal', // opens over the current screen
                 headerTransparent: true,
                 contentStyle: { backgroundColor: 'transparent' }
             }}
         >
+            {/* Each Stack.Screen maps to a file in this folder */}
             <Stack.Screen 
                 name="artist" 
                 options={{ 
@@ -70,5 +74,3 @@ export default function DiscoverMediaLayout() {
         </Stack>
     );
 }
-
-

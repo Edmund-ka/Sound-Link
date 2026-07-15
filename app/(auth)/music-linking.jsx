@@ -1,34 +1,42 @@
 import FontAwesome6 from '@expo/vector-icons/FontAwesome6';
 import * as AuthSession from 'expo-auth-session';
+import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../../constants/Colors.js';
 import { exchangeCodeAndSetup, waitForHomeSnapshot } from '../../services/spotifyLinkingService';
-import { auth, db } from '../../utils/firebase.js';
+import { auth } from '../../utils/firebase.js';
+
+/**
+ * Spotify rejects "localhost" aliases in redirect URIs.
+ * Expo Go + iOS Simulator: use 127.0.0.1. Native builds: custom scheme.
+ *
+ * Register BOTH of these in the Spotify Developer Dashboard:
+ *   - exp://127.0.0.1:8081/--/spotify-auth
+ *   - soundlink://auth/callback
+ */
+function getSpotifyRedirectUri() {
+  if (Constants.appOwnership === 'expo') {
+    return 'exp://127.0.0.1:8081/--/spotify-auth';
+  }
+
+  return AuthSession.makeRedirectUri({
+    scheme: 'soundlink',
+    path: 'auth/callback',
+    native: 'soundlink://auth/callback',
+  });
+}
 
 export default function MusicLinkingScreen() {
   const router = useRouter();
   const [spotifyLoading, setSpotifyLoading] = useState(false);
   const [hasExchanged, setHasExchanged] = useState(false);
-  
-  // Use the most compatible redirect URI for Expo
-  // For development with Expo Go, we need to use the generated redirect URI
-  const redirectUri = AuthSession.makeRedirectUri({
-    scheme: 'soundlink',
-    useProxy: true, // Use Expo's proxy to avoid IP address changes
-  });
+  const redirectUri = getSpotifyRedirectUri();
 
-  // Log the redirect URI for debugging
   React.useEffect(() => {
-    console.log('===========================================');
-    console.log('SPOTIFY REDIRECT URI:', redirectUri);
-    console.log('===========================================');
-    console.log('Add this EXACT URI to your Spotify Dashboard:');
-    console.log(redirectUri);
-    console.log('===========================================');
+    console.log('SPOTIFY REDIRECT URI (add exactly to Spotify Dashboard):', redirectUri);
   }, [redirectUri]);
 
   const CLIENT_ID = process.env.EXPO_PUBLIC_SPOTIFY_CLIENT_ID;
@@ -76,59 +84,30 @@ export default function MusicLinkingScreen() {
         return;
       }
 
-      console.log('Setting up Spotify data via Cloud Function...');
+      if (!codeVerifier) {
+        throw new Error('Missing PKCE code verifier — try connecting again');
+      }
+
+      console.log('Setting up Spotify data...');
       console.log('User UID:', currentUser.uid);
       console.log('Redirect URI:', redirectUri);
-      console.log('Functions Base URL:', process.env.EXPO_PUBLIC_FUNCTIONS_BASE_URL);
-      
-      // Call Cloud Function to exchange code and fetch initial data
-      await exchangeCodeAndSetup({ 
-        uid: currentUser.uid, 
-        code, 
+
+      await exchangeCodeAndSetup({
+        uid: currentUser.uid,
+        code,
         redirectUri,
-        codeVerifier // Send the code_verifier for PKCE
+        codeVerifier,
       });
-      
-      console.log('Waiting for Firestore snapshot...');
-      
-      // Wait for Firestore to have the homeSnapshot ready
-      const userDoc = await waitForHomeSnapshot({ uid: currentUser.uid, timeoutMs: 15000 });
-      
-      console.log('Spotify setup complete!', userDoc);
-      
-      // Ensure the linked.spotify.connected field is set to true
-      // The Cloud Function might not set this field, so we update it client-side
-      try {
-        const userRef = doc(db, 'users', currentUser.uid);
-        await updateDoc(userRef, {
-          'linked.spotify.connected': true,
-          updatedAt: serverTimestamp(),
-        });
-        console.log('Spotify connected flag updated to true');
-      } catch (error) {
-        console.error('Error updating Spotify connected flag:', error);
-        // Don't throw - connection is still successful even if this update fails
-      }
-      
-      // Navigate to home page after successful connection
-      // Use replace to avoid navigation stack issues and add small delay for cleanup
+
+      await waitForHomeSnapshot({ uid: currentUser.uid, timeoutMs: 15000 });
+      console.log('Spotify setup complete!');
+
       setTimeout(() => {
         router.replace('/(tabs)/');
       }, 100);
     } catch (error) {
       console.error('Spotify setup error:', error);
-      console.error('Error message:', error.message);
-      console.error('Error stack:', error.stack);
-      
-      // Show detailed error
-      const errorMsg = error.message || 'Unknown error';
-      const funcUrl = process.env.EXPO_PUBLIC_FUNCTIONS_BASE_URL || 'NOT SET';
-      
-      Alert.alert(
-        'Setup Error', 
-        `Error: ${errorMsg}\n\nFunctions URL: ${funcUrl}\n\nUID: ${auth.currentUser?.uid || 'none'}`,
-        [{ text: 'OK' }]
-      );
+      Alert.alert('Setup Error', error.message || 'Failed to finish Spotify setup');
     } finally {
       setSpotifyLoading(false);
     }
